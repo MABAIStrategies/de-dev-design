@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Delaware Dev &amp; Design · Web Design Studio in Wilmington, DE</title>
+  <meta name="description" content="A Wilmington web design and development studio. Design your new website live, right on the page, then we build it. Serving Delaware and Greater Philadelphia." />
+  <meta name="theme-color" content="#06070a" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Delaware Dev & Design" />
+  <meta property="og:description" content="Step inside the screen and design your website, live." />
+  <meta property="og:image" content="/og.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link id="gf" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;600&family=Barlow:wght@400;600&family=Bebas+Neue&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=DM+Sans:wght@400;600&family=DM+Serif+Display&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600&family=Jost:wght@400;500&family=Manrope:wght@400;600&family=Outfit:wght@400;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Space+Grotesk:wght@500;600;700&family=Libre+Baskerville:wght@400;700&family=Lora:wght@500;600&family=Syne:wght@600;700;800&family=Sora:wght@400;600&family=Righteous&family=Work+Sans:wght@400;500&display=swap" />
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"ProfessionalService","name":"Delaware Dev & Design","description":"Web design and development studio.","areaServed":["Delaware","Greater Philadelphia"],"address":{"@type":"PostalAddress","addressLocality":"Wilmington","addressRegion":"DE","addressCountry":"US"}}
+  </script>
+</head>
+<body>
+  <div class="loader" aria-hidden="true">
+    <div class="ld-mark">
+      <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" /></svg>
+      <img class="ld-logo" alt="" width="96" height="96" />
+    </div>
+    <span class="ld-num">00</span>
+  </div>
+
+  <canvas class="gl" aria-hidden="true"></canvas>
+  <div class="css3d" aria-hidden="true"></div>
+  <div class="cursor" aria-hidden="true"><i></i></div>
+
+  <header class="topbar">
+    <a class="brand" href="#top" data-jump="top"><img class="brand-logo" alt="" width="34" height="34" /><span>Delaware Dev <em>&amp;</em> Design</span></a>
+    <nav class="topnav" aria-label="Primary">
+      <a href="#design" data-jump="design">Design</a>
+      <a href="#work" data-jump="work">Work</a>
+      <button type="button" class="calm-btn" aria-pressed="false" title="Reduce motion"><span class="calm-dot"></span>Calm motion</button>
+      <a class="pill" href="#save" data-jump="save">Start yours</a>
+    </nav>
+  </header>
+
+  <main>
+    <section id="top" class="hero" aria-label="Welcome">
+      <div class="hero-ui">
+        <p class="hero-side">Web design &amp; development<br/>Wilmington, Delaware</p>
+        <p class="hero-side hero-side--r">Est. 2026<br/>Delaware · Greater Philadelphia</p>
+        <h1 class="sr-only">Delaware Dev &amp; Design: web design and development studio in Wilmington, Delaware</h1>
+        <div class="scroll-cue"><span>Scroll to step inside</span><i></i></div>
+      </div>
+    </section>
+
+    <section id="design" class="cfg" aria-label="Design your website"></section>
+
+    <section id="work" class="rdx" aria-label="Design rolodex"></section>
+
+    <section id="save" class="save" aria-label="Save your design"></section>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-mark" aria-hidden="true">Delaware Dev <em>&amp;</em> Design</div>
+    <div class="foot-row">
+      <p>Built in Wilmington, Delaware.<br/>Serving Delaware &amp; Greater Philadelphia.</p>
+      <p class="foot-links"><a href="#design" data-jump="design">Design yours</a><a href="#work" data-jump="work">Rolodex</a><a href="#save" data-jump="save">Get started</a></p>
+      <p>© <span class="yr"></span> Delaware Dev &amp; Design</p>
+    </div>
+  </footer>
+
+  <div class="toast" role="status" hidden></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-preview
+.vercel
+.env
+.env.*
+!.env.example
+# generated from /assets by scripts/assets.mjs
+public/*.png
+public/*.jpg
+src/assets/logo.webp
