@@ -1,0 +1,21 @@
+{
+  // Cloudflare Workers config: static site from dist/ plus the /api/* routes in worker/.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "de-dev-design",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+  "routes": [
+    { "pattern": "dedevanddesign.com", "custom_domain": true },
+    { "pattern": "www.dedevanddesign.com", "custom_domain": true }
+  ],
+  "vars": {
+    "NEXUS_SUPABASE_URL": "https://bspmjjisksiharxcosly.supabase.co"
+  },
+  "observability": { "enabled": true }
+}

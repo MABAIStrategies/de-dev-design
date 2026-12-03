@@ -1,4 +1,4 @@
-// Vercel serverless function: every form on the site lands here.
+// Cloudflare Worker route POST /api/lead: every form on the site lands here.
 //   type: design_saved | industry_request | big_site
 // 1) Nexus CRM: account → contact → activity, deduped (NEXUS_SUPABASE_URL, NEXUS_PUBLISHABLE_KEY, NEXUS_INTAKE_SECRET).
 // 2) Google Apps Script: Sheet log + email to Mark + email to the visitor with their link and the booking link
@@ -6,7 +6,7 @@
 // 3) Optional Zapier catch hook (ZAPIER_LEAD_WEBHOOK_URL) if the plan ever includes Webhooks.
 // Any destination can be missing; the request succeeds if at least one accepted the lead.
 
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { Env } from './env';
 
 const MAX_BYTES = 40_000;
 const TYPES = new Set(['design_saved', 'industry_request', 'big_site']);
@@ -20,10 +20,10 @@ async function withTimeout<T>(p: (signal: AbortSignal) => Promise<T>, ms = 8000)
   try { return await p(ctl.signal); } finally { clearTimeout(t); }
 }
 
-async function toNexus(lead: Record<string, any>): Promise<boolean> {
+async function toNexus(env: Env, lead: Record<string, any>): Promise<boolean> {
   // Nexus CRM intake: one locked-down database function (dedd_ingest_lead) called with the publishable key
   // plus a private shared secret. It dedupes by email → domain → name and writes account, contact, activity.
-  const base = process.env.NEXUS_SUPABASE_URL, key = process.env.NEXUS_PUBLISHABLE_KEY, secret = process.env.NEXUS_INTAKE_SECRET;
+  const base = env.NEXUS_SUPABASE_URL, key = env.NEXUS_PUBLISHABLE_KEY, secret = env.NEXUS_INTAKE_SECRET;
   if (!base || !key || !secret) return false;
   const r = await withTimeout((signal) => fetch(`${base}/rest/v1/rpc/dedd_ingest_lead`, {
     method: 'POST', signal,
@@ -34,9 +34,9 @@ async function toNexus(lead: Record<string, any>): Promise<boolean> {
   return true;
 }
 
-async function toAppsScript(lead: Record<string, any>): Promise<boolean> {
+async function toAppsScript(env: Env, lead: Record<string, any>): Promise<boolean> {
   // Google Apps Script web app (Mark's Google account): logs the lead to a Sheet, emails Mark, emails the visitor.
-  const url = process.env.APPS_SCRIPT_LEAD_URL, secret = process.env.LEAD_FORWARD_SECRET;
+  const url = env.APPS_SCRIPT_LEAD_URL, secret = env.LEAD_FORWARD_SECRET;
   if (!url || !secret) return false;
   const r = await withTimeout((signal) => fetch(url, {
     method: 'POST', signal, redirect: 'follow',
@@ -48,22 +48,25 @@ async function toAppsScript(lead: Record<string, any>): Promise<boolean> {
   return true;
 }
 
-async function toZapier(lead: Record<string, any>): Promise<boolean> {
-  const hook = process.env.ZAPIER_LEAD_WEBHOOK_URL;
+async function toZapier(env: Env, lead: Record<string, any>): Promise<boolean> {
+  const hook = env.ZAPIER_LEAD_WEBHOOK_URL;
   if (!hook) return false;
   const r = await withTimeout((signal) => fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(lead), signal }));
   if (!r.ok) throw new Error(`zapier ${r.status}`);
   return true;
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'method_not_allowed' });
-  const raw = typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {});
-  if (raw.length > MAX_BYTES) return res.status(413).json({ ok: false, error: 'too_large' });
+const json = (status: number, data: unknown) =>
+  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+
+export async function handleLead(req: Request, env: Env): Promise<Response> {
+  if (req.method !== 'POST') return json(405, { ok: false, error: 'method_not_allowed' });
+  const raw = await req.text();
+  if (raw.length > MAX_BYTES) return json(413, { ok: false, error: 'too_large' });
   let body: any;
-  try { body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body; } catch { return res.status(400).json({ ok: false, error: 'bad_json' }); }
+  try { body = JSON.parse(raw || '{}'); } catch { return json(400, { ok: false, error: 'bad_json' }); }
   const c = body?.contact ?? {};
-  if (!clip(c.name) || !clip(c.business) || !isEmail(c.email)) return res.status(422).json({ ok: false, error: 'invalid_contact' });
+  if (!clip(c.name) || !clip(c.business) || !isEmail(c.email)) return json(422, { ok: false, error: 'invalid_contact' });
 
   const website = clip(c.website, 300);
   const lead = {
@@ -81,10 +84,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     page: clip(body.source?.page, 500), referrer: clip(body.source?.referrer, 500),
   };
 
-  const results = await Promise.allSettled([toNexus(lead), toAppsScript(lead), toZapier(lead)]);
+  const results = await Promise.allSettled([toNexus(env, lead), toAppsScript(env, lead), toZapier(env, lead)]);
   const names = ['nexus', 'apps-script', 'zapier'];
   results.forEach((r, i) => { if (r.status === 'rejected') console.error(`[lead] ${names[i]} failed`, { id: lead.id, err: String(r.reason) }); });
   const delivered = results.some((r) => r.status === 'fulfilled' && r.value);
-  if (!delivered) return res.status(502).json({ ok: false, error: 'not_delivered', id: lead.id });
-  return res.status(200).json({ ok: true, id: lead.id });
+  if (!delivered) return json(502, { ok: false, error: 'not_delivered', id: lead.id });
+  return json(200, { ok: true, id: lead.id });
 }

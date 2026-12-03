@@ -7,11 +7,13 @@
     "predev": "node scripts/assets.mjs",
     "dev": "vite",
     "prebuild": "node scripts/assets.mjs",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit && vite build",
     "prebuild:preview": "node scripts/assets.mjs",
     "build:preview": "vite build --mode single",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
+    "deploy": "npm run build && wrangler deploy",
+    "dev:worker": "npm run build && wrangler dev"
   },
   "dependencies": {
     "gsap": "^3.15.1",
@@ -19,11 +21,12 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261202.1",
     "@types/node": "^26.6.11",
     "@types/three": "^0.187.0",
-    "@vercel/node": "^36.0.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
-    "vite-plugin-singlefile": "^2.3.4"
+    "vite-plugin-singlefile": "^2.3.4",
+    "wrangler": "^4.171.0"
   }
 }
