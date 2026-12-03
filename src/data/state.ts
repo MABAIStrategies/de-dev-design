@@ -1,4 +1,4 @@
-import { defaultPages, segDefs, type PageId, type Seg, type SegSize, type SegType } from './segments';
+import { defaultPages, MAX_SEGS_UNLOCKED, segDefs, type PageId, type Seg, type SegSize, type SegType } from './segments';
 import {
   dimensions, feels, fontLib, fonts, industries, layouts, motions, palettes,
   type DesignState, type FeelId, type LayoutId,
@@ -47,7 +47,7 @@ export function validState(raw: any): DesignState | null {
     ? pageIds.map((id) => {
       const src = raw.pages.find((p: any) => p?.id === id);
       const segs: Seg[] = Array.isArray(src?.segs)
-        ? src.segs.filter((g: any) => g && g.t in segDefs).slice(0, 12).map((g: any) => ({
+        ? src.segs.filter((g: any) => g && g.t in segDefs).slice(0, MAX_SEGS_UNLOCKED).map((g: any) => ({
           t: g.t as SegType, v: Math.max(0, Math.min(9, Number(g.v) || 0)), s: (['S', 'M', 'L'].includes(g.s) ? g.s : 'M') as SegSize,
         }))
         : [];

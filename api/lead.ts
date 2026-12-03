@@ -73,7 +73,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     name: clip(c.name, 80), business: clip(c.business, 80), email: clip(c.email, 200).toLowerCase(), phone: clip(c.phone, 40),
     website, domain: website ? domainOf(website) : '', hasWebsite: c.hasWebsite !== false && !!website,
     industry: clip(body.design?.industry, 40), note: clip(body.note, 1000),
-    shareUrl: clip(body.shareUrl, 4000),
+    shareUrl: clip(body.shareUrl, 12000),
     tier: clip(body.estimate?.tier, 20), size: clip(body.estimate?.size, 20),
     features: Array.isArray(body.estimate?.features) ? body.estimate.features.slice(0, 12).map((f: unknown) => clip(f, 30)) : [],
     carePlan: Boolean(body.estimate?.carePlan),

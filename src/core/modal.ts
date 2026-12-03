@@ -62,7 +62,15 @@ export function openLeadModal(o: LeadModalOpts): Promise<boolean> {
       if (!isEmail(g('email'))) { err.textContent = 'That email doesn’t look right.'; return; }
       const btn = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
       btn.classList.add('is-busy');
-      await postLead(o.type, { name: g('name'), email: g('email'), business: g('business'), phone: g('phone') }, { note: g('ask') });
+      const ok = await postLead(o.type, { name: g('name'), email: g('email'), business: g('business'), phone: g('phone') }, { note: g('ask') });
+      btn.classList.remove('is-busy');
+      if (!ok) {
+        // Keep the form and what they typed; never claim we received it when delivery failed.
+        err.innerHTML = site.bookingUrl
+          ? `That didn’t go through. Try again, or <a href="${site.bookingUrl}" target="_blank" rel="noopener">book a time directly</a>.`
+          : 'That didn’t go through. Please try again in a moment.';
+        return;
+      }
       submitted = true;
       form.hidden = true;
       const done = dlg.querySelector<HTMLElement>('.lm-done')!;

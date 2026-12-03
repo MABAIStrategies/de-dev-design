@@ -34,6 +34,8 @@ export const segDefs: Record<SegType, { name: string; blurb: string; variants: n
   areas:       { name: 'Service areas',   blurb: 'Towns you cover',             variants: 2, icon: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14m6-12v14' },
   emergency:   { name: 'Emergency bar',   blurb: 'Call-now strip for urgent jobs', variants: 1, icon: 'M12 3l9 16H3zM12 10v4M12 17h.01' },
 };
+// After a visitor unlocks more blocks: one of each block type per page (no duplicates).
+export const MAX_SEGS_UNLOCKED = Object.keys(segDefs).length;
 
 export function defaultPages(industry: IndustryId, layout: LayoutId): { id: PageId; segs: Seg[] }[] {
   const ind = industries[industry];

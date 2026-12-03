@@ -14,7 +14,8 @@ export async function postLead(type: LeadType, contact: Contact, extra: Record<s
   let ok = false;
   try {
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 9000);
+    // Must outlast the server's slowest destination (Apps Script, 15s) so a delivered lead is never reported as failed.
+    const timer = setTimeout(() => ctl.abort(), 22000);
     const res = await fetch(site.leadEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: ctl.signal });
     clearTimeout(timer);
     ok = res.ok;
