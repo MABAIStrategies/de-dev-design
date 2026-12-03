@@ -2,6 +2,8 @@ node_modules
 dist
 dist-preview
 .vercel
+.wrangler
+.dev.vars
 .env
 .env.*
 !.env.example
