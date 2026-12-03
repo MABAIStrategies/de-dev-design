@@ -15,15 +15,16 @@ export const site = {
   backdrop: 'studio' as 'studio' | 'liquid',
 };
 
-// Price ranges per tier, in whole dollars. While a value is null the estimator shows the tier and
-// what's included, and holds the dollar figure for the call. Set numbers here and the estimator
-// starts showing ranges automatically.
-export const pricing: Record<TierId, { from: number | null; to: number | null; monthly?: number | null }> = {
-  launch: { from: null, to: null },
-  growth: { from: null, to: null },
-  signature: { from: null, to: null },
+// Price ranges per tier, in whole dollars. A tier shows its range in the estimator only when
+// showPrice is true and both numbers are set; otherwise it shows `hiddenLabel` and a button to book a
+// call with Mark. Signature is quote-only on purpose: its range is kept here for internal reference.
+export const pricing: Record<TierId, { from: number | null; to: number | null; showPrice: boolean; hiddenLabel?: string }> = {
+  launch: { from: 250, to: 750, showPrice: true },
+  growth: { from: 751, to: 1500, showPrice: true },
+  signature: { from: 1501, to: 5000, showPrice: false, hiddenLabel: 'Custom quote. Let\'s talk it through.' },
 };
-export const carePlanMonthly: number | null = null;
+// Monthly care plan range in whole dollars (hosting, updates, small edits). The estimator shows "up to".
+export const carePlan: { from: number | null; to: number | null } = { from: 0, to: 199 };
 
 export type TierId = 'launch' | 'growth' | 'signature';
 

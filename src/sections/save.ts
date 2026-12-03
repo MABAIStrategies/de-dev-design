@@ -1,5 +1,5 @@
 import gsap from 'gsap';
-import { carePlanMonthly, pricing, site, tiers, type TierId } from '../data/config';
+import { carePlan, pricing, site, tiers, type TierId } from '../data/config';
 import { dimensions, feels, fontLib, fonts, industries, layouts, paletteOf } from '../data/themes';
 import { postLead } from '../core/leads';
 import { createPreview } from '../core/preview';
@@ -115,11 +115,14 @@ export function mountSave(root: HTMLElement) {
   };
   const renderTier = () => {
     const id = estimate(); const t = tiers[id]; const pr = pricing[id];
-    const price = pr.from != null && pr.to != null ? `${money(pr.from)} – ${money(pr.to)}` : 'Ballpark on your walkthrough';
-    const carePrice = care.checked ? (carePlanMonthly != null ? ` + ${money(carePlanMonthly)}/mo care` : ' + monthly care plan') : '';
+    const shown = pr.showPrice && pr.from != null && pr.to != null;
+    const price = shown ? `${money(pr.from!)} – ${money(pr.to!)}` : (pr.hiddenLabel ?? 'Ballpark on your walkthrough');
+    const carePrice = care.checked ? (carePlan.to != null ? ` + care plan up to ${money(carePlan.to)}/mo` : ' + monthly care plan') : '';
+    const book = !shown && site.bookingUrl
+      ? `<a class="link-btn tier-book" href="${site.bookingUrl}" target="_blank" rel="noopener">Book a call with Mark</a>` : '';
     tierEl.innerHTML = `<span class="tier-k">Estimated tier</span><strong class="tier-n">${t.name}</strong>
       <p>${t.line}</p><ul>${t.includes.map((x) => `<li>${x}</li>`).join('')}</ul>
-      <span class="tier-p">${price}${carePrice}</span>`;
+      <span class="tier-p">${price}${carePrice}</span>${book}`;
     gsap.fromTo(tierEl.querySelector('.tier-n'), { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out' });
   };
   root.querySelectorAll<HTMLButtonElement>('[data-size]').forEach((b) => b.addEventListener('click', () => {
