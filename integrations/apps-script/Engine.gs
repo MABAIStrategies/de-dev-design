@@ -89,7 +89,11 @@ function ensureTabs_(ss) {
   const n = Math.max(leads.getMaxRows() - 1, 1);
   leads.getRange(2, C['Stage'] + 1, n, 1).setDataValidation(
     SpreadsheetApp.newDataValidation().requireValueInList(STAGES, true).setAllowInvalid(false).build());
-  leads.getRange(2, C['Hold'] + 1, n, 1).insertCheckboxes();
+  const hold = leads.getRange(2, C['Hold'] + 1, n, 1);
+  hold.setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+  const ids = leads.getRange(2, 1, n, 1).getValues();
+  const hv = hold.getValues();
+  if (hv.some(function (r, i) { return !ids[i][0] && r[0] !== ''; })) hold.setValues(hv.map(function (r, i) { return [ids[i][0] ? r[0] : '']; }));
   leads.getRange(2, C['Last Touch'] + 1, n, 2).setNumberFormat('yyyy-mm-dd');
   leads.getRange(2, C['Added'] + 1, n, 2).setNumberFormat('yyyy-mm-dd');
   leads.getRange(2, C['Deal Value'] + 1, n, 1).setNumberFormat('$#,##0');
@@ -183,7 +187,7 @@ function buildDashboard_(ss) {
 
 function migrateLegacy_(ss) {
   const leads = ss.getSheetByName('Leads');
-  if (leads.getLastRow() > 1) return;
+  if (lastRow_(leads) > 1) return;
   const old = ss.getSheetByName('Pipeline');
   if (!old || old.getLastRow() < 2) return;
   const v = old.getDataRange().getValues();
@@ -288,7 +292,7 @@ function findLeads_() {
   });
   if (newRows.length) {
     const leads = ss.getSheetByName('Leads');
-    leads.getRange(leads.getLastRow() + 1, 1, newRows.length, LEAD_HEADERS.length).setValues(newRows);
+    leads.getRange(lastRow_(leads) + 1, 1, newRows.length, LEAD_HEADERS.length).setValues(newRows);
   }
   return 'added ' + addedTotal;
 }
@@ -771,7 +775,7 @@ function engineInbound_(lead) {
   row[C['Notes']] = [lead.type, lead.tier ? 'tier ' + lead.tier : '', lead.note, lead.shareUrl].filter(Boolean).join(' | ');
   row[C['Added']] = new Date();
   row[C['Updated']] = new Date();
-  sh.appendRow(row);
+  sh.getRange(lastRow_(sh) + 1, 1, 1, LEAD_HEADERS.length).setValues([row]);
   return 'added';
 }
 
@@ -860,6 +864,15 @@ function dncSet_(ss) {
   return s;
 }
 function addDnc_(ss, email, reason) { if (email) ss.getSheetByName('Do Not Contact').appendRow([String(email).toLowerCase(), reason, new Date()]); }
+
+/** Last row with a value in column A (checkbox/format-only rows don't count). */
+function lastRow_(sh) {
+  const n = sh.getLastRow();
+  if (n < 2) return n;
+  const a = sh.getRange(1, 1, n, 1).getValues();
+  for (let i = a.length - 1; i >= 0; i--) if (String(a[i][0]) !== '') return i + 1;
+  return 1;
+}
 
 function flush_(sh, data, dirty) {
   Object.keys(dirty).forEach(function (k) { const i = Number(k); sh.getRange(i + 1, 1, 1, LEAD_HEADERS.length).setValues([data[i]]); });
