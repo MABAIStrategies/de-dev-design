@@ -38,10 +38,15 @@ const SETTINGS_DEFAULTS = [
   ['BOOKING_URL', 'https://calendar.app.google/YQM26WttMeYMQbDv8', 'Your booking link.'],
   ['MAILING_ADDRESS', '604 Fallon Ave, Wilmington, DE 19804', 'Required in cold email footers (CAN-SPAM).'],
   ['OSM_AREAS', 'Wilmington DE|39.7447|-75.5484;Newark DE|39.6837|-75.7497;New Castle DE|39.6621|-75.5663;Bear DE|39.6293|-75.6585;Middletown DE|39.4496|-75.7163;Hockessin DE|39.7876|-75.6966;Claymont DE|39.8007|-75.4596;Pike Creek DE|39.7310|-75.6982;Dover DE|39.1582|-75.5244;Smyrna DE|39.2998|-75.6046;Milford DE|38.9126|-75.4277;Lewes DE|38.7746|-75.1393;Rehoboth Beach DE|38.7209|-75.0760;Georgetown DE|38.6901|-75.3855;Seaford DE|38.6412|-75.6110;Media PA|39.9168|-75.3877;West Chester PA|39.9607|-75.6055;Kennett Square PA|39.8468|-75.7116;Chester PA|39.8496|-75.3557;Ardmore PA|40.0068|-75.2852;Conshohocken PA|40.0793|-75.3016;Philadelphia Fishtown PA|39.9719|-75.1336;Philadelphia South PA|39.9259|-75.1700;Elkton MD|39.6068|-75.8333', 'Towns the zip-code finder rotates through (name|lat|lon; separated by ;).'],
-  ['T1_SUBJECT', 'quick idea for {{company}}', 'First email subject.'],
-  ['T1_BODY', 'Hi {{first_name}},\n\n{{opener}} {{why}}\n\nI\'m Mark, a web designer here in Wilmington. I build fast, modern sites for Delaware and Philly-area businesses, starting at $250. If it\'s useful, I\'ll mock up a homepage concept for {{company}} at no cost so you can see the difference before spending anything.\n\nWant me to put one together?\n\nMark Bockrath\nDelaware Dev & Design\ndedevanddesign.com', 'First email body. Variables: {{first_name}} {{company}} {{opener}} {{why}} {{site}} {{city}} {{booking}}'],
-  ['T2_BODY', 'Hi {{first_name}},\n\nJust bumping this up. Happy to send over the homepage concept for {{company}}, no call needed. If a quick chat is easier, grab 15 minutes here: {{booking}}\n\nMark', 'Follow-up #1 (same thread).'],
-  ['T3_BODY', 'Hi {{first_name}},\n\nI\'ll stop here so I\'m not cluttering your inbox. If a new site for {{company}} ever moves up the list, just reply and I\'ll send the concept.\n\nThanks,\nMark', 'Follow-up #2 (same thread). Last email.'],
+  ['T1_SUBJECT', '{{topic}}', 'First email subject. {{topic}} = their domain (radiant-de.com) or "<Company> website" when they have none.'],
+  ['T1_BODY', 'Hi {{first_name}},\n\n{{opener}} {{why}}\n\n{{concept}}\n\n{{roi}}\n\nWorth a look?\n\n{{signature}}', 'First email. Variables: {{first_name}} {{company}} {{opener}} {{why}} {{concept}} {{roi}} {{site}} {{city}} {{booking}} {{signature}}'],
+  ['T2_BODY', 'Hi {{first_name}},\n\nHere\'s what a new visitor sees when they pull up {{site}} today:\n\n{{screenshot}}\n\n{{shot_note}}\n\n{{concept_close}}\n\n{{signature}}', 'Follow-up #1 for leads WITH a site, when a screenshot is available. {{screenshot}} = the inline image; {{shot_note}} = what it shows.'],
+  ['T2_BODY_NOSHOT', 'Hi {{first_name}},\n\nFollowing up on {{site}}. {{issue_note}}\n\n{{concept_close}}\n\n{{signature}}', 'Follow-up #1 for leads with a site when no screenshot could be taken.'],
+  ['T2_BODY_NOSITE', 'Hi {{first_name}},\n\nOne more thought on {{company}}. Without a site, whatever listings people find, like Google, Yelp or Facebook, become your homepage by default, and you don\'t control what\'s on them. A simple site puts your hours, services and a way to reach you front and center.\n\nHappy to walk you through what a site for {{company}} could look like. 15 minutes: {{booking}}\n\n{{signature}}', 'Follow-up #1 for leads with NO website.'],
+  ['T3_BODY', 'Hi {{first_name}},\n\nI\'ll leave this here so I\'m not cluttering your inbox. {{concept_leave}}\n\n{{signature}}', 'Follow-up #2 (last email, same thread).'],
+  ['SIGNATURE', 'Mark\nPresident and Lead Web Designer\nDelaware Dev and Design\n302.588.0086 (Mobile - Call/Text)\nwww.dedevanddesign.com', 'Signature used as {{signature}} in every email.'],
+  ['SHOT_TOUCH', 'followup1', 'Which email gets the site screenshot: followup1 (recommended for deliverability) or first.'],
+  ['TEMPLATE_VERSION', '2', 'Set by the engine. Do not edit.'],
   ['LAST_FIND', '', 'Set by the engine.'],
   ['LAST_SEND', '', 'Set by the engine.'],
   ['LAST_REPLY_CHECK', '', 'Set by the engine.'],
@@ -77,6 +82,10 @@ function runSender() { guard_('LAST_SEND', sendDaily_); }
 function runReplyCheck() { guard_('LAST_REPLY_CHECK', checkReplies_); }
 function runNightly() { guard_(null, nightly_); }
 function runWeeklyDigest() { guard_(null, weeklyDigest_); }
+function runShots() { guard_(null, prefetchShots_); }
+
+/** Emails Mark (NOTIFY_EMAIL) a preview of what the next prospects will receive. Sends nothing to prospects. */
+function previewEmails() { guard_(null, previewEmails_); }
 
 /** Manual test: audit one URL and print the result. */
 function testAudit() { console.log(JSON.stringify(auditSite_('http://radiant-de.com/'), null, 2)); }
@@ -123,20 +132,19 @@ function ensureTabs_(ss) {
   const st = tab_(ss, 'Settings', ['Key', 'Value', 'What it does']);
   const have = st.getLastRow() > 1 ? st.getRange(2, 1, st.getLastRow() - 1, 1).getValues().map(function (r) { return r[0]; }) : [];
   SETTINGS_DEFAULTS.forEach(function (r) { if (have.indexOf(r[0]) < 0) st.appendRow(r); });
-  const subj = have.indexOf('T1_SUBJECT');
-  if (subj >= 0 && String(st.getRange(subj + 2, 2).getValue()) === 'quick idea for the {{company}} website') st.getRange(subj + 2, 2).setValue('quick idea for {{company}}');
-  const t1 = have.indexOf('T1_BODY');
-  if (t1 >= 0) {
-    const cell = st.getRange(t1 + 2, 2);
-    const cur = String(cell.getValue());
-    if (cur.indexOf('{{why}}') < 0 && cur.indexOf('Most people check a business on their phone before they call, so that usually means missed calls and quote requests.') >= 0) {
-      cell.setValue(cur.replace('Most people check a business on their phone before they call, so that usually means missed calls and quote requests.', '{{why}}'));
-      st.getRange(t1 + 2, 3).setValue('First email body. Variables: {{first_name}} {{company}} {{opener}} {{why}} {{site}} {{city}} {{booking}}');
-    }
+  const tv = have.indexOf('TEMPLATE_VERSION');
+  const curVer = tv >= 0 ? Number(st.getRange(tv + 2, 2).getValue()) || 1 : 1;
+  if (curVer < 2) {
+    const keys = st.getRange(2, 1, st.getLastRow() - 1, 1).getValues().map(function (r) { return r[0]; });
+    ['T1_SUBJECT', 'T1_BODY', 'T2_BODY', 'T3_BODY', 'TEMPLATE_VERSION'].forEach(function (k) {
+      const d = SETTINGS_DEFAULTS.filter(function (x) { return x[0] === k; })[0];
+      const i = keys.indexOf(k);
+      if (d && i >= 0) st.getRange(i + 2, 2, 1, 2).setValues([[d[1], d[2]]]);
+    });
   }
   st.setColumnWidth(2, 420); st.setColumnWidth(3, 420);
   st.getRange('B:C').setWrap(true);
-  tab_(ss, 'Import SBA', ['Business name', 'Contact person\'s name', 'Contact person\'s email', 'Address line 1', 'Address line 2', 'City', 'State', 'Zipcode', 'Phone number', 'Website', 'Business trade name', 'County name', 'Year established', 'Primary NAICS code']);
+  tab_(ss, 'Import SBA', ['Business name', 'Contact person\'s name', 'Contact person\'s email', 'Address line 1', 'Address line 2', 'City', 'State', 'Zipcode', 'Phone number', 'Website', 'Business trade name', 'County name', 'Year established', 'Primary NAICS code', 'Last updated date']);
   const seen = tab_(ss, '_Seen', ['Key', 'Reason', 'Date']);
   seen.hideSheet();
 
@@ -341,6 +349,7 @@ function qualify_(lead, minScore) {
     score = audit.score; issues = audit.issueText;
     if (audit.parked || (audit.down && !normUrl_(lead.website))) { site = ''; score = 95; issues = 'No website found'; }
   } else { score = 95; issues = 'No website found'; site = ''; }
+  if (audit && audit.closed) return { skip: 'site says closed' };
   if (!email) return { skip: form ? 'contact form only' : 'no contact' };
   if (!hasMx_(email)) return { skip: 'email domain has no mail server' };
   if (score < minScore) return { skip: 'site looks fine (score ' + score + ')' };
@@ -374,15 +383,17 @@ const FINDERS = {
     const last = sh.getLastRow();
     if (s.cursor + 2 > last) return [];
     const take = Math.min(n, last - (s.cursor + 1));
-    const rows = sh.getRange(s.cursor + 2, 1, take, 14).getValues();
+    const rows = sh.getRange(s.cursor + 2, 1, take, 15).getValues();
     s.cursor += take;
     const clean = function (v) { v = String(v || '').trim(); return /hidden this/i.test(v) ? '' : v; };
     return rows.map(function (r) {
       r = r.map(clean);
       const name = String(r[10] || r[0]).trim();
+      const upd = toDate_(r[14]);
+      if (upd && upd < addDays_(new Date(), -1095)) return { business: '', email: '' };
       return { business: titleCase_(name), contactName: titleCase_(String(r[1]).trim()), email: String(r[2]).trim(), city: titleCase_(String(r[5])),
         state: /delaware/i.test(r[6]) ? 'DE' : String(r[6]), zip: String(r[7]).slice(0, 5), phone: String(r[8]), website: String(r[9]), category: naics_(r[13]),
-        notes: r[12] ? 'Est. ' + r[12] : '', source: 'SBA', discover: !String(r[9]).trim() };
+        notes: ['Active: SBA profile' + (upd ? ' updated ' + Utilities.formatDate(upd, DDD.TZ, 'yyyy-MM-dd') : ''), r[12] ? 'Est. ' + r[12] : ''].filter(String).join(' | '), source: 'SBA', discover: !String(r[9]).trim() };
     }).filter(function (l) { return l.business && /@/.test(l.email); });
   },
 
@@ -414,17 +425,22 @@ const FINDERS = {
     const res = fetchJson_('https://projects.propublica.org/nonprofits/api/v2/search.json?state%5Bid%5D=DE&page=' + page);
     s.cursor = page + 1;
     if (!res || !res.organizations || !res.organizations.length) { s.cursor = 0; return []; }
+    const yr = new Date().getFullYear();
     return res.organizations.filter(function (o) {
       return !/\b(TRUST|FUND|PAC|POLITICAL|HOMEOWNERS|CONDOMINIUM|CONDO|MAINTENANCE CORP|PATIENT ASSISTANCE|RETIREMENT|PENSION|VEBA|EMPLOYEES BENEFIT|INSURANCE|UNIVERSITY|COLLEGE|HOSPITAL|HEALTH SYSTEM|LINUX|NATIONAL|INTERNATIONAL|AMERICAN|GLOBAL|WORLD)\b/i.test(o.name);
     }).map(function (o) {
+      const det = fetchJson_('https://projects.propublica.org/nonprofits/api/v2/organizations/' + o.ein + '.json');
+      const f = det && Array.isArray(det.filings_with_data) && det.filings_with_data[0];
+      const rev = f ? Number(f.totrevenue) || 0 : 0;
+      if (!f || Number(f.tax_prd_yr) < yr - 3 || rev < 25000 || rev > 5000000) return null;
       return { business: titleCase_(o.name), city: titleCase_(o.city), state: o.state, category: 'nonprofit' + (o.ntee_code ? ' (' + o.ntee_code + ')' : ''),
-        notes: 'EIN ' + (o.strein || o.ein), source: 'NONPROFIT', discover: true, org: true };
-    });
+        notes: 'Active: IRS filing for ' + f.tax_prd_yr + ', revenue $' + Math.round(rev).toLocaleString('en-US') + ' | EIN ' + (o.strein || o.ein), source: 'NONPROFIT', discover: true, org: true };
+    }).filter(Boolean);
   },
 
   /** Newest Delaware business licenses (data.delaware.gov). Sole props list the owner's name. */
   DE_LICENSE: function (s, n) {
-    const where = encodeURIComponent("state='DE' AND category NOT IN ('TRADE NAME ONLY REGISTRANT','WHOLESALER','MANUFACTURER','LESSOR OF REAL ESTATE')");
+    const where = encodeURIComponent("state='DE' AND category NOT IN ('TRADE NAME ONLY REGISTRANT','WHOLESALER','MANUFACTURER','LESSOR OF REAL ESTATE') AND current_license_valid_to >= '" + today_() + "T00:00:00'");
     const url = 'https://data.delaware.gov/resource/5zy2-grhr.json?$where=' + where + '&$order=license_number%20DESC&$limit=40&$offset=' + s.cursor;
     const rows = fetchJson_(url) || [];
     s.cursor += rows.length;
@@ -433,7 +449,7 @@ const FINDERS = {
       const legal = String(r.business_name || ''), trade = String(r.trade_name || legal);
       const isPerson = !/\b(LLC|INC|CORP|CO|LTD|LP|LLP|PLLC|PA|COMPANY|GROUP|SERVICES|ASSOCIATES|TRUST)\b/i.test(legal) && legal.split(/\s+/).length <= 4 && legal !== trade;
       return { business: titleCase_(trade), contactName: isPerson ? titleCase_(legal) : '', city: titleCase_(r.city), state: 'DE', zip: String(r.zip || '').slice(0, 5),
-        category: titleCase_(r.category || ''), notes: 'DE license ' + r.license_number + (r.current_license_valid_from ? ' from ' + String(r.current_license_valid_from).slice(0, 10) : ''),
+        category: titleCase_(r.category || ''), notes: 'Active: DE license ' + r.license_number + ' valid through ' + String(r.current_license_valid_to || '').slice(0, 10),
         source: 'DE_LICENSE', discover: true, org: false };
     });
   },
@@ -483,6 +499,10 @@ function auditSite_(url) {
   }
   const html = page.html;
   const head = html.slice(0, 60000);
+  if (/permanently closed|we have closed|closed (our doors )?for good|no longer in business|out of business|has (permanently )?closed its doors/i.test(html.slice(0, 80000))) {
+    res.closed = true; res.score = 0; res.issueText = 'Site says the business has closed';
+    return res;
+  }
   const yr = new Date().getFullYear();
   if (!res.https) { res.score += 25; res.issues.push('nohttps'); }
   if (!/<meta[^>]+name=["']?viewport/i.test(head)) { res.score += 25; res.issues.push('nomobile'); }
@@ -521,7 +541,7 @@ const PLACEHOLDER = /under construction|coming soon|launching soon|site is being
 const PARKED = /domainmarket|domain market|is available for purchase|make an offer on this domain|domain (is )?for sale|buy this domain|this domain (has expired|may be for sale)|parked (free|domain)|sedoparking|hugedomains|godaddy\.com\/forsale|dan\.com|afternic|account suspended/i;
 
 function humanIssues_(codes) {
-  const map = { nomobile: 'it isn\'t set up for phones', nohttps: 'browsers flag it as "Not secure"', legacy: 'it\'s built on an older platform',
+  const map = { nomobile: 'it isn\'t set up for phones', nohttps: 'Chrome now stops visitors with a security warning before it\'ll open it', legacy: 'it\'s built on an older platform',
     nocta: 'there\'s no easy way to request a quote or book online', slow: 'it loads slowly' };
   const parts = [];
   codes.forEach(function (c) {
@@ -603,6 +623,7 @@ function sendDaily_() {
   }
 
   // 1) Follow-ups due today.
+  let liveShots = 0;
   for (let i = 1; i < data.length; i++) {
     const r = data[i];
     if (r[C['Stage']] !== 'Contacted' || r[C['Hold']] === true) continue;
@@ -611,8 +632,9 @@ function sendDaily_() {
     if (t < 1 || t > 2 || !due || startOfDay_(due) > today || !r[C['Thread ID']]) continue;
     if (MailApp.getRemainingDailyQuota() < 10) break;
     try {
-      const body = fill_(setting_(t === 1 ? 'T2_BODY' : 'T3_BODY', ''), r) + footer_();
-      const msgId = sendFollowUp_(r, body, me);
+      const msg = composeFollowUp_(r, t, liveShots);
+      if (msg.liveShot) liveShots++;
+      const msgId = sendFollowUp_(r, msg, me);
       logSend_(ss, r, '(thread reply)', t === 1 ? 'day-' + days[0] : 'day-' + days[1], msgId);
       r[C['Touches']] = t + 1;
       r[C['Last Touch']] = new Date();
@@ -647,7 +669,19 @@ function sendDaily_() {
     try {
       const subject = fill_(setting_('T1_SUBJECT', ''), r);
       const body = fill_(setting_('T1_BODY', ''), r) + footer_();
-      const msg = GmailApp.createDraft(email, subject, body, { name: setting_('FROM_NAME', 'Delaware Dev & Design') }).send();
+      const opts = { name: setting_('FROM_NAME', 'Delaware Dev & Design') };
+      let textBody = body;
+      if (String(setting_('SHOT_TOUCH', 'followup1')).toLowerCase() === 'first' && r[C['Website']] && !/No website/i.test(String(r[C['Site Issues']])) && sentFirst < 6) {
+        const img = takeShot_(r);
+        if (img) {
+          const parts = body.split('\n\n');
+          parts.splice(2, 0, '{{screenshot}}');
+          const withShot = parts.join('\n\n');
+          opts.htmlBody = toHtml_(withShot); opts.inlineImages = { shot: img };
+          textBody = withShot.replace('{{screenshot}}', '[Screenshot of the site]');
+        }
+      }
+      const msg = GmailApp.createDraft(email, subject, textBody, opts).send();
       r[C['Thread ID']] = msg.getThread().getId();
       r[C['Stage']] = 'Contacted';
       r[C['Touches']] = 1;
@@ -663,60 +697,224 @@ function sendDaily_() {
   return 'sent ' + sentFirst + ' first + ' + sentFollow + ' follow-ups';
 }
 
-function sendFollowUp_(r, body, me) {
+/** Builds follow-up #1 (with screenshot when possible) or #2. Returns { text, html?, img?, liveShot? }. */
+function composeFollowUp_(r, touch, liveShotsUsed) {
+  const site = String(r[C['Website']] || '').trim();
+  const noSite = !site || /No website/i.test(String(r[C['Site Issues']]));
+  if (touch >= 2) return { text: fill_(setting_('T3_BODY', ''), r) + footer_() };
+  if (noSite) return { text: fill_(setting_('T2_BODY_NOSITE', ''), r) + footer_() };
+  if (String(setting_('SHOT_TOUCH', 'followup1')).toLowerCase() === 'first') return { text: fill_(setting_('T2_BODY_NOSHOT', ''), r) + footer_() };
+  let img = loadShot_(r[C['Lead ID']]), live = false;
+  if (!img && liveShotsUsed < 3) { img = takeShot_(r); live = true; }
+  if (!img) return { text: fill_(setting_('T2_BODY_NOSHOT', ''), r) + footer_(), liveShot: live };
+  const tpl = fill_(setting_('T2_BODY', ''), r) + footer_();
+  return { text: tpl.replace('{{screenshot}}', '[Screenshot of ' + site.replace(/^https?:\/\//, '') + ']'), html: toHtml_(tpl), img: img, liveShot: live };
+}
+
+function sendFollowUp_(r, msg, me) {
   const email = String(r[C['Email']]).toLowerCase();
   const thread = GmailApp.getThreadById(String(r[C['Thread ID']]));
   const msgs = thread.getMessages();
   const lastMine = msgs.filter(function (m) { return m.getFrom().toLowerCase().indexOf(me) >= 0; }).pop() || msgs[msgs.length - 1];
-  const draft = lastMine.createDraftReplyAll(body, { name: setting_('FROM_NAME', 'Delaware Dev & Design') });
+  const opts = { name: setting_('FROM_NAME', 'Delaware Dev & Design') };
+  if (msg.html) { opts.htmlBody = msg.html; opts.inlineImages = { shot: msg.img }; }
+  const draft = lastMine.createDraftReplyAll(msg.text, opts);
   const to = (draft.getMessage().getTo() || '').toLowerCase();
-  if (to.indexOf(email) >= 0 && to.indexOf(me) < 0) return draft.send().getId();
-  draft.deleteDraft();
-  const m = GmailApp.createDraft(email, 'Re: ' + thread.getFirstMessageSubject(), body, { name: setting_('FROM_NAME', 'Delaware Dev & Design') }).send();
-  return m.getId();
+  let id;
+  if (to.indexOf(email) >= 0 && to.indexOf(me) < 0) id = draft.send().getId();
+  else {
+    draft.deleteDraft();
+    id = GmailApp.createDraft(email, 'Re: ' + thread.getFirstMessageSubject(), msg.text, opts).send().getId();
+  }
+  clearShot_(r[C['Lead ID']]);
+  return id;
+}
+
+/** Plain-text email -> simple HTML (links clickable, {{screenshot}} -> inline image). */
+function toHtml_(text) {
+  const esc = String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#111">' +
+    esc.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>').replace(/(^|[\s(])(www\.[a-z0-9.-]+\.[a-z]{2,}[^\s<]*)/gi, '$1<a href="https://$2">$2</a>')
+      .replace('{{screenshot}}', '<img src="cid:shot" alt="Screenshot of the site" style="display:block;max-width:560px;width:100%;border:1px solid #d1d5db;border-radius:6px">')
+      .replace(/\n/g, '<br>') + '</div>';
+}
+
+/* ---------- screenshots (Cloudflare Browser Run via dedevanddesign.com/api/shot) ---------- */
+
+function takeShot_(r) {
+  const site = normUrl_(r[C['Website']]);
+  if (!site || typeof SECRET === 'undefined') return null;
+  const issues = String(r[C['Site Issues']] || '');
+  const https = /security warning|Not secure|no HTTPS|nohttps|HTTP only/i.test(issues);
+  const url = https ? site.replace(/^https:/, 'http:') : site;
+  const mode = /phones/.test(issues) && !https ? 'mobile' : 'desktop';
+  try {
+    const res = UrlFetchApp.fetch('https://dedevanddesign.com/api/shot', { method: 'post', contentType: 'application/json',
+      payload: JSON.stringify({ secret: SECRET, url: url, mode: mode }), muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200 || String(res.getHeaders()['Content-Type'] || res.getHeaders()['content-type']).indexOf('image') < 0) {
+      log_('shot failed ' + url + ' HTTP ' + res.getResponseCode() + ' ' + res.getContentText().slice(0, 120));
+      return null;
+    }
+    const blob = res.getBlob().setName('shot.jpg');
+    return blob.getBytes().length > 5000 ? blob : null;
+  } catch (e) { log_('shot error ' + url + ': ' + e); return null; }
+}
+
+function saveShot_(leadId, blob) {
+  const sh = shotsTab_();
+  const b64 = Utilities.base64Encode(blob.getBytes());
+  const parts = []; for (let i = 0; i < b64.length; i += 45000) parts.push(b64.slice(i, i + 45000));
+  clearShot_(leadId);
+  sh.appendRow([leadId, new Date()].concat(parts));
+}
+function loadShot_(leadId) {
+  const sh = shotsTab_();
+  if (sh.getLastRow() < 2) return null;
+  const v = sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues();
+  for (let i = 0; i < v.length; i++) if (String(v[i][0]) === String(leadId)) {
+    const b64 = v[i].slice(2).join('');
+    return b64 ? Utilities.newBlob(Utilities.base64Decode(b64), 'image/jpeg', 'shot.jpg') : null;
+  }
+  return null;
+}
+function clearShot_(leadId) {
+  const sh = shotsTab_();
+  if (sh.getLastRow() < 2) return;
+  const ids = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+  for (let i = ids.length - 1; i >= 0; i--) if (String(ids[i][0]) === String(leadId)) sh.deleteRow(i + 2);
+}
+function shotsTab_() {
+  const ss = ss_();
+  let sh = ss.getSheetByName('_Shots');
+  if (!sh) { sh = ss.insertSheet('_Shots'); sh.appendRow(['Lead ID', 'Taken']); sh.hideSheet(); }
+  return sh;
+}
+
+/** 8am: grab screenshots for follow-ups due today so the 10am send is fast. */
+function prefetchShots_() {
+  const t0 = Date.now();
+  const sh = ss_().getSheetByName('Leads');
+  const data = sh.getDataRange().getValues();
+  const tomorrow = startOfDay_(addDays_(new Date(), 1));
+  let n = 0;
+  for (let i = 1; i < data.length && Date.now() - t0 < DDD.TIME_BUDGET_MS && n < 15; i++) {
+    const r = data[i];
+    const due = toDate_(r[C['Next Touch']]);
+    if (r[C['Stage']] !== 'Contacted' || Number(r[C['Touches']]) !== 1 || !due || startOfDay_(due) > tomorrow) continue;
+    if (!r[C['Website']] || /No website/i.test(String(r[C['Site Issues']])) || loadShot_(r[C['Lead ID']])) continue;
+    const img = takeShot_(r);
+    if (img) { saveShot_(r[C['Lead ID']], img); n++; }
+  }
+  return 'shots ' + n;
+}
+
+/* ---------- preview ---------- */
+function previewEmails_() {
+  const to = setting_('NOTIFY_EMAIL', Session.getEffectiveUser().getEmail());
+  const data = ss_().getSheetByName('Leads').getDataRange().getValues();
+  const pool = data.slice(1).filter(function (r) { return ['New', 'Queued'].indexOf(r[C['Stage']]) >= 0 && r[C['Email']]; });
+  const withSite = pool.filter(function (r) { return r[C['Website']] && !/No website/i.test(String(r[C['Site Issues']])); })[0]
+    || data.slice(1).filter(function (r) { return /radiant-de\.com/.test(String(r[C['Website']])); })[0];
+  const noSite = pool.filter(function (r) { return !r[C['Website']] || /No website/i.test(String(r[C['Site Issues']])); })[0];
+  let sent = 0;
+  [withSite, noSite].filter(Boolean).forEach(function (r) {
+    const subj = fill_(setting_('T1_SUBJECT', ''), r);
+    const first = fill_(setting_('T1_BODY', ''), r) + footer_();
+    const fu = composeFollowUp_(r, 1, 0);
+    const head = 'PREVIEW ONLY. Nothing was sent to ' + r[C['Email']] + '.\n\n=== EMAIL 1 (day 0) ===\nSubject: ' + subj + '\n\n' + first + '\n\n=== EMAIL 2 (follow-up #1, same thread) ===\n\n';
+    const opts = { name: 'DDD Engine (preview)' };
+    if (fu.html) { opts.htmlBody = toHtml_(head) + fu.html; opts.inlineImages = { shot: fu.img }; }
+    GmailApp.sendEmail(to, '[PREVIEW] ' + subj, head + fu.text, opts);
+    sent++;
+  });
+  return 'previews sent: ' + sent;
 }
 
 function fill_(tpl, r) {
   const site = String(r[C['Website']] || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
-  const company = String(r[C['Business']] || 'your business');
+  const company = cleanName_(r[C['Business']]) || 'your business';
   const first = String(r[C['Contact Name']] || '').trim().split(/\s+/)[0];
   const issues = String(r[C['Site Issues']] || '');
+  const noSite = !site || /No website/i.test(issues);
   let opener;
-  if (!site || /No website/i.test(issues)) opener = 'I was looking for ' + company + ' online and couldn\'t find a website.';
+  if (noSite) opener = 'I was looking for ' + company + ' online and couldn\'t find a website.';
   else if (/under-construction/i.test(issues)) opener = 'I went to ' + site + ' and it\'s still showing an under-construction page.';
   else if (/did not load/i.test(issues)) opener = 'I tried to pull up ' + site + ' and it didn\'t load for me.';
   else {
-    const top = issues.split(/;\s*|\s\|\s/).filter(function (x) { return /phones|Not secure|updated since|older platform|quote|slowly/.test(x); }).slice(0, 2);
-    opener = top.length ? 'I was on ' + site + ' and noticed ' + top.join(' and ') + '.' : 'I was on ' + site + ' and had a few ideas to bring in more calls from it.';
+    const top = issues.split(/;\s*|\s\|\s/).filter(function (x) { return /phones|Not secure|security warning|updated since|older platform|quote|slowly/.test(x); }).slice(0, 2);
+    opener = top.length ? 'I was on ' + site + ' and noticed ' + top.join(', and ') + '.' : 'I was on ' + site + ' and had a few ideas to bring in more calls from it.';
   }
-  return String(tpl).replace(/\{\{first_name\}\}/g, first && first.length > 1 ? cap_(first) : 'there')
-    .replace(/\{\{company\}\}/g, company).replace(/\{\{opener\}\}/g, opener).replace(/\{\{site\}\}/g, site || company)
+  const t = trade_(r);
+  const curl = conceptUrl_(r, t);
+  const concept = curl
+    ? 'So you can see it instead of hearing about it, I started a homepage concept for ' + cleanName_(company) + ': ' + curl
+    : 'If you want to see what a modern version could look like, you can start a free design for ' + cleanName_(company) + ' in a couple of minutes at https://dedevanddesign.com';
+  const https = /security warning|Not secure|no HTTPS|nohttps|HTTP only/i.test(issues);
+  const shotNote = https
+    ? 'Since Chrome 154 (October 2026), Chrome shows that warning before it will load any public site without a security certificate. A certificate comes standard with every site I build.'
+    : /phones/.test(issues) ? 'That\'s the phone view. It isn\'t built for small screens, and that\'s how a lot of people will find you.'
+      : 'That\'s the first impression a new customer gets.';
+  const issueNote = https
+    ? 'Since Chrome 154 (October 2026), Chrome shows visitors a security warning before it will load a site without a security certificate, and ' + site + ' doesn\'t have one yet. A certificate comes standard with every site I build.'
+    : /phones/.test(issues) ? 'It isn\'t set up for phones yet, and that\'s how a lot of people will find you.'
+      : 'Happy to show you what a refresh would look like side by side.';
+  return String(tpl)
+    .replace(/\{\{first_name\}\}/g, first && first.length > 1 ? cap_(first) : 'there')
+    .replace(/\{\{topic\}\}/g, noSite ? cleanName_(company) + ' website' : site.replace(/^www\./, '').split('/')[0])
+    .replace(/\{\{company\}\}/g, cleanName_(company)).replace(/\{\{opener\}\}/g, opener).replace(/\{\{site\}\}/g, site || cleanName_(company))
     .replace(/\{\{city\}\}/g, String(r[C['City']] || 'Delaware')).replace(/\{\{booking\}\}/g, setting_('BOOKING_URL', ''))
-    .replace(/\{\{why\}\}/g, whyLine_(r));
+    .replace(/\{\{why\}\}/g, t.why).replace(/\{\{roi\}\}/g, t.roi).replace(/\{\{concept\}\}/g, concept)
+    .replace(/\{\{concept_url\}\}/g, curl || 'https://dedevanddesign.com')
+    .replace(/\{\{concept_close\}\}/g, curl ? 'The concept I started for ' + company + ' is still up if you want to compare: ' + curl : 'If you want to see a modern version for ' + company + ', you can start one in a couple of minutes at https://dedevanddesign.com')
+    .replace(/\{\{concept_leave\}\}/g, curl ? 'The concept for ' + company + ' stays up if you want it later: ' + curl : 'If a new site for ' + company + ' moves up the list later, just reply here.')
+    .replace(/\{\{shot_note\}\}/g, shotNote).replace(/\{\{issue_note\}\}/g, issueNote)
+    .replace(/\{\{signature\}\}/g, String(setting_('SIGNATURE', 'Mark')).replace(/\\n/g, '\n'));
 }
 
-/** One sentence on why the site matters for THIS kind of business (from Category / name). */
-function whyLine_(r) {
+/** Business name as a person would say it: no "(Plumbing, Heating...)", no Inc/LLC. */
+function cleanName_(n) {
+  return String(n || '').replace(/\s*\([^)]*\)\s*/g, ' ').trim().replace(/\s*\([^)]*\)\s*/g, ' ').replace(/,?\s+(inc\.?|incorporated|llc|l\.l\.c\.?|co\.?|corp\.?|corporation|ltd\.?|pllc|p\.a\.?)$/i, '')
+    .replace(/,?\s+(inc\.?|llc)$/i, '').replace(/[,.\s]+$/, '').replace(/\s{2,}/g, ' ').trim().slice(0, 60);
+}
+
+/** Link that opens the DDD studio with a homepage already started for this business. */
+function conceptUrl_(r, t) {
+  if (!t.ind) return '';
+  return 'https://dedevanddesign.com/?for=' + encodeURIComponent(cleanName_(r[C['Business']])) + '&industry=' + t.ind + (t.sub ? '&sub=' + t.sub : '');
+}
+
+/** Trade profile: why a site matters, matching studio industry, and sourced cost math. */
+function trade_(r) {
   const cat = String(r[C['Category']] || '').toLowerCase(), name = String(r[C['Business']] || '').toLowerCase();
   const city = String(r[C['City']] || '').trim();
   const where = city ? ' in ' + city : ' around here';
-  const rules = [
-    [/child|daycare|learning center|preschool|tutor|school|academy|education|training/, 'For families comparing options' + where + ', the website is usually what decides who they call for a tour.'],
-    [/restaurant|cafe|coffee|bakery|pizza|bar\b|pub|grill|diner|catering|food|deli|kitchen|brew|winery|ice cream/, 'For a place like yours, that\'s where people check the menu, hours and ordering before they decide where to eat' + where + '.'],
-    [/hvac|heating|cooling|air condition|plumb|roof|construct|contract|electric|landscap|lawn|fence|paving|excavat|pool|remodel|carpent|paint|masonry|concrete|gutter|siding|flooring|cabinet|cleaning|janitorial|pest|tree|moving|handyman|locksmith|lock/, 'For a contractor, the website is where homeowners' + where + ' decide who gets the call for an estimate.'],
-    [/dent|medical|health|clinic|doctor|chiro|therap|physical|counsel|mental|wellness|massage|spa|salon|barber|beauty|nail|fitness|gym|yoga|pilates|martial|karate|dance|vet|animal|pet|optom|eye/, 'For a practice like yours, most new clients want to see your services and book online before they ever pick up the phone.'],
-    [/law|legal|attorney|account|cpa|tax|bookkeep|financ|insur|real estate|realt|propert|mortgage|consult|engineer|architect|professional services/, 'For a professional firm, the website is the first credibility check a referral does before they call you.'],
-    [/nonprofit|church|ministr|foundation|charit|association|society|community/, 'For a nonprofit, the site is where donors and volunteers decide whether to give their time or money.'],
-    [/retail|shop|store|boutique|jewel|florist|gift|furniture|auto|tire|repair|car |motor|upholster|tailor|alteration|photo/, 'For a local shop, it\'s where people check what you offer and when you\'re open before they make the trip.'],
-    [/manufactur|wholesale|transport|trucking|logistic|industrial|supply|distribut/, 'For B2B buyers, a dated or missing site makes it harder to get on approved-vendor lists and win bids.'],
+  const base = 'Sites start at $250';
+  const T = [
+    { re: /child|daycare|day care|learning center|preschool|early learning/, why: 'For families comparing options' + where + ', the website is usually what decides who they call for a tour.', roi: base + '. With child care averaging about $13,184 a year per child (Child Care Aware of America, 2025), one new enrollment covers it many times over.' },
+    { re: /tutor|school|academy|education|training/, why: 'For families comparing options' + where + ', the website is usually what decides who they call.', roi: base + ', so one new student usually covers it.' },
+    { re: /hvac|heating|cooling|air condition/, ind: 'hvac', sub: 'residential', why: 'For a contractor, the website is where homeowners' + where + ' decide who gets the call.', roi: base + '. With the average HVAC repair around $350 (Angi, 2026), one extra service call covers it.' },
+    { re: /plumb/, ind: 'hvac', why: 'For a contractor, the website is where homeowners' + where + ' decide who gets the call.', roi: base + '. With the average plumbing repair around $341 (Angi, 2026), one extra job covers it.' },
+    { re: /roof/, ind: 'construction', why: 'For a contractor, the website is where homeowners' + where + ' decide who gets the call for an estimate.', roi: base + '. With the average roof repair around $1,176 (Angi, 2026), one job covers it several times over.' },
+    { re: /landscap|lawn|tree|hardscape|snow/, ind: 'landscaping', why: 'For a contractor, the website is where homeowners' + where + ' decide who gets the call for an estimate.', roi: base + '. Lawn mowing runs $50 to $250 a visit (Angi, 2026), so one new weekly client covers it in a season.' },
+    { re: /restaurant|cafe|coffee|bakery|pizza|bar\b|pub|grill|diner|catering|food|deli|kitchen|brew|winery|ice cream/, ind: 'restaurant', why: 'For a place like yours, that\'s where people check the menu, hours and ordering before they decide where to eat' + where + '.', roi: base + ', so a handful of new regulars covers it.' },
+    { re: /construct|contract|electric|fence|paving|excavat|pool|remodel|carpent|paint|masonry|concrete|gutter|siding|flooring|cabinet|cleaning|janitorial|pest|moving|handyman|locksmith|builder|renovat/, ind: 'construction', why: 'For a contractor, the website is where customers' + where + ' decide who gets the call for an estimate.', roi: base + ', and one new job covers it.' },
+    { re: /barber/, ind: 'salon', sub: 'barber', why: 'For a shop like yours, most new clients want to see your work and book online before they walk in.', roi: base + ', so one new regular covers it.' },
+    { re: /salon|spa\b|beauty|nail|massage|lash|brow|esthetic/, ind: 'salon', why: 'For a practice like yours, most new clients want to see your services and book online before they ever pick up the phone.', roi: base + ', so one new regular client covers it.' },
+    { re: /martial|karate|taekwondo|jiu|judo/, ind: 'fitness', sub: 'martial', why: 'For a studio like yours, parents and new students check the schedule and pricing online before they ever visit.', roi: base + ', so one new member covers it.' },
+    { re: /fitness|gym|yoga|pilates|dance|crossfit|training studio/, ind: 'fitness', why: 'For a studio like yours, new members check classes and pricing online before they ever visit.', roi: base + ', so one new member covers it.' },
+    { re: /dent|medical|health care|clinic|doctor|chiro|therap|physical|counsel|mental|wellness|vet|optom|eye|home care|nursing/, why: 'For a practice like yours, most new patients want to see your services and book online before they ever pick up the phone.', roi: base + ', so one new patient usually covers it.' },
+    { re: /account|cpa|tax|bookkeep/, ind: 'law', sub: 'accounting', why: 'For a professional firm, the website is the first credibility check a referral does before they call you.', roi: base + ', so one new client covers it.' },
+    { re: /law|legal|attorney|financ|insur|consult|engineer|architect|professional services/, ind: 'law', why: 'For a professional firm, the website is the first credibility check a referral does before they call you.', roi: base + ', so one new client covers it.' },
+    { re: /real estate|realt|propert|mortgage|broker/, ind: 'realestate', why: 'For an agency, the website is where buyers and sellers' + where + ' decide who to trust with the biggest purchase they\'ll make.', roi: base + ', and one closing covers it many times over.' },
+    { re: /auto|tire|car repair|car |motor|mechanic|collision|detail/, ind: 'auto', why: 'For a shop like yours, people check reviews, services and hours online before they trust someone with their car.', roi: base + '. With the average car repair around $838 (Kelley Blue Book), one extra customer covers it.' },
+    { re: /jewel/, ind: 'retail', sub: 'jewelry', why: 'For a shop like yours, it\'s where people check what you carry and when you\'re open before they make the trip.', roi: base + ', so one sale usually covers it.' },
+    { re: /retail|shop|store|boutique|florist|gift|furniture|upholster|tailor|alteration|apparel|clothing/, ind: 'retail', why: 'For a shop like yours, it\'s where people check what you carry and when you\'re open before they make the trip.', roi: base + ', so a few new customers cover it.' },
+    { re: /nonprofit|church|ministr|foundation|charit|association|society|community/, why: 'For a nonprofit, the site is where donors and volunteers decide whether to give their time or money.', roi: base + ', and I keep nonprofit builds lean.' },
+    { re: /manufactur|wholesale|transport|trucking|logistic|industrial|supply|distribut/, why: 'For B2B buyers, a dated or missing site makes it harder to get on approved-vendor lists and win bids.', roi: base + ', so one new account covers it.' },
   ];
-  const texts = [name + ' ' + cat, cat, name];
-  const childFirst = rules[0][0].test(name);
-  if (!childFirst) {
-    for (let i = 0; i < rules.length; i++) if (rules[i][0].test(cat)) return rules[i][1];
-  }
-  for (let i = 0; i < rules.length; i++) if (rules[i][0].test(texts[0])) return rules[i][1];
-  return 'For a local business, the website is usually the first impression before anyone calls' + (city ? ', especially for people searching' + where : '') + '.';
+  const pick = function (txt) { for (let i = 0; i < T.length; i++) if (T[i].re.test(txt)) return T[i]; return null; };
+  const hit = (T[0].re.test(name) ? pick(name) : null) || pick(cat) || pick(name + ' ' + cat);
+  return hit || { why: 'For a local business, the website is usually the first impression before anyone calls' + (city ? ', especially for people searching' + where : '') + '.', roi: base + ', so one new customer usually covers it.' };
 }
 
 function footer_() {
@@ -892,10 +1090,11 @@ function guard_(stampKey, fn) {
 }
 
 function installTriggers_() {
-  const handlers = ['runFinder', 'runSender', 'runReplyCheck', 'runNightly', 'runWeeklyDigest'];
+  const handlers = ['runFinder', 'runSender', 'runReplyCheck', 'runNightly', 'runWeeklyDigest', 'runShots'];
   ScriptApp.getProjectTriggers().forEach(function (t) { if (handlers.indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('runFinder').timeBased().everyHours(2).create();
   ScriptApp.newTrigger('runSender').timeBased().everyDays(1).atHour(10).inTimezone(DDD.TZ).create();
+  ScriptApp.newTrigger('runShots').timeBased().everyDays(1).atHour(8).inTimezone(DDD.TZ).create();
   ScriptApp.newTrigger('runReplyCheck').timeBased().everyHours(1).create();
   ScriptApp.newTrigger('runNightly').timeBased().everyDays(1).atHour(22).inTimezone(DDD.TZ).create();
   ScriptApp.newTrigger('runWeeklyDigest').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(7).inTimezone(DDD.TZ).create();
