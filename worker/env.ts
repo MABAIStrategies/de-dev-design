@@ -1,6 +1,7 @@
 // Bindings and secrets for the Worker. Secrets are set with `npx wrangler secret put <NAME>`, never in code.
 export interface Env {
   ASSETS: Fetcher;
+  BROWSER?: Fetcher;
   NEXUS_SUPABASE_URL?: string;
   NEXUS_PUBLISHABLE_KEY?: string;
   NEXUS_INTAKE_SECRET?: string;
