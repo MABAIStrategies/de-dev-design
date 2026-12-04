@@ -87,6 +87,15 @@ function runShots() { guard_(null, prefetchShots_); }
 /** Emails Mark (NOTIFY_EMAIL) a preview of what the next prospects will receive. Sends nothing to prospects. */
 function previewEmails() { guard_(null, previewEmails_); }
 
+/** Manual test: screenshot one site and email it to NOTIFY_EMAIL. */
+function testShot() {
+  const r = blankRow_(); r[C['Website']] = 'http://radiant-de.com/'; r[C['Site Issues']] = humanIssues_(['nohttps', 'nomobile']);
+  const img = takeShot_(r);
+  if (!img) { console.log('no screenshot'); return; }
+  GmailApp.sendEmail(setting_('NOTIFY_EMAIL', Session.getEffectiveUser().getEmail()), '[TEST] screenshot radiant-de.com', 'See inline image.', { htmlBody: '<img src="cid:shot" style="max-width:600px">', inlineImages: { shot: img }, name: 'DDD Engine (test)' });
+  console.log('sent test screenshot, bytes ' + img.getBytes().length);
+}
+
 /** Manual test: audit one URL and print the result. */
 function testAudit() { console.log(JSON.stringify(auditSite_('http://radiant-de.com/'), null, 2)); }
 
@@ -537,6 +546,7 @@ function auditSite_(url) {
   return res;
 }
 
+const ENGINE_PHRASE = /isn't set up for phones|security warning|Not secure"|hasn't been updated since|older platform|no easy way to request a quote|loads slowly/;
 const PLACEHOLDER = /under construction|coming soon|launching soon|site is being built|website is on its way|check back (soon|later)/i;
 const PARKED = /domainmarket|domain market|is available for purchase|make an offer on this domain|domain (is )?for sale|buy this domain|this domain (has expired|may be for sale)|parked (free|domain)|sedoparking|hugedomains|godaddy\.com\/forsale|dan\.com|afternic|account suspended/i;
 
@@ -661,6 +671,15 @@ function sendDaily_() {
     if (dnc[email] || dnc[email.split('@')[1]]) { r[C['Stage']] = 'Do Not Contact'; dirty[i] = true; continue; }
     if (!hasMx_(email)) { r[C['Stage']] = 'Bounced'; r[C['Notes']] = appendNote_(r[C['Notes']], 'Email domain has no mail server; not sent'); dirty[i] = true; continue; }
     if (MailApp.getRemainingDailyQuota() < 10) break;
+    const siteNow = String(r[C['Website']] || '');
+    if (siteNow && !/No website/i.test(String(r[C['Site Issues']])) && !ENGINE_PHRASE.test(String(r[C['Site Issues']])) && !/under-construction|did not load/i.test(String(r[C['Site Issues']]))) {
+      const a = auditSite_(siteNow);
+      if (a.closed || (!a.down && a.score < minScore)) {
+        r[C['Stage']] = 'Low Fit'; r[C['Site Score']] = a.score; r[C['Site Issues']] = a.issueText || 'Re-checked: site looks fine';
+        r[C['Updated']] = new Date(); dirty[i] = true; continue;
+      }
+      r[C['Site Score']] = a.score; r[C['Site Issues']] = a.issueText; dirty[i] = true;
+    }
     if (GmailApp.search('in:sent to:' + email, 0, 1).length) {
       r[C['Stage']] = 'Contacted'; r[C['Touches']] = Math.max(1, Number(r[C['Touches']]) || 0);
       r[C['Notes']] = appendNote_(r[C['Notes']], 'Already emailed before (found in Sent); not re-sent');
@@ -841,7 +860,7 @@ function fill_(tpl, r) {
   else if (/under-construction/i.test(issues)) opener = 'I went to ' + site + ' and it\'s still showing an under-construction page.';
   else if (/did not load/i.test(issues)) opener = 'I tried to pull up ' + site + ' and it didn\'t load for me.';
   else {
-    const top = issues.split(/;\s*|\s\|\s/).filter(function (x) { return /phones|Not secure|security warning|updated since|older platform|quote|slowly/.test(x); }).slice(0, 2);
+    const top = issues.split(/;\s*|\s\|\s/).filter(function (x) { return ENGINE_PHRASE.test(x); }).slice(0, 2);
     opener = top.length ? 'I was on ' + site + ' and noticed ' + top.join(', and ') + '.' : 'I was on ' + site + ' and had a few ideas to bring in more calls from it.';
   }
   const t = trade_(r);
@@ -936,6 +955,7 @@ function checkReplies_() {
   const alerts = [];
   const recent = {};
   GmailApp.search('newer_than:3d -from:me', 0, 300).forEach(function (t) { recent[t.getId()] = 1; });
+  GmailApp.search('from:(mailer-daemon OR postmaster) newer_than:90d', 0, 300).forEach(function (t) { recent[t.getId()] = 1; });
   for (let i = 1; i < data.length; i++) {
     const r = data[i];
     if (['Contacted', 'Cold'].indexOf(r[C['Stage']]) < 0 || !r[C['Thread ID']] || !recent[String(r[C['Thread ID']])]) continue;
