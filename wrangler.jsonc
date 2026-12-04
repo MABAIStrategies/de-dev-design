@@ -17,5 +17,6 @@
   "vars": {
     "NEXUS_SUPABASE_URL": "https://bspmjjisksiharxcosly.supabase.co"
   },
+  "browser": { "binding": "BROWSER" },
   "observability": { "enabled": true }
 }
