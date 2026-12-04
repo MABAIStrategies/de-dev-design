@@ -188,7 +188,7 @@ function buildDashboard_(ss) {
 function migrateLegacy_(ss) {
   const leads = ss.getSheetByName('Leads');
   if (lastRow_(leads) > 1) return;
-  const old = ss.getSheetByName('Pipeline');
+  const old = ss.getSheetByName('Pipeline') || ss.getSheetByName('Pipeline (archive)');
   if (!old || old.getLastRow() < 2) return;
   const v = old.getDataRange().getValues();
   const h = v[0].map(String);
@@ -250,7 +250,7 @@ function migrateLegacy_(ss) {
     out.push(row);
   }
   if (out.length) leads.getRange(2, 1, out.length, LEAD_HEADERS.length).setValues(out);
-  old.setName('Pipeline (archive)');
+  if (old.getName() !== 'Pipeline (archive)') old.setName('Pipeline (archive)');
   const sb = ss.getSheetByName('Scoreboard');
   if (sb) sb.setName('Scoreboard (archive)');
   log_('Migrated ' + out.length + ' legacy rows');
@@ -900,7 +900,14 @@ function newId_() { return 'DDD-' + Utilities.formatDate(new Date(), DDD.TZ, 'yy
 function followupDays_() { const d = String(setting_('FOLLOWUP_DAYS', '4,10')).split(',').map(Number).filter(function (x) { return x > 0; }); return d.length >= 2 ? d : [4, 10]; }
 function addDays_(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
 function startOfDay_(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
-function toDate_(v) { if (v instanceof Date) return v; if (!v) return null; const d = new Date(v); return isNaN(d) ? null : d; }
+function toDate_(v) {
+  if (v instanceof Date) return v;
+  if (!v) return null;
+  const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const d = new Date(v);
+  return isNaN(d) ? null : d;
+}
 function now_() { return Utilities.formatDate(new Date(), DDD.TZ, 'yyyy-MM-dd HH:mm'); }
 function today_() { return Utilities.formatDate(new Date(), DDD.TZ, 'yyyy-MM-dd'); }
 function appendNote_(n, add) { return n ? String(n) + ' | ' + add : add; }
