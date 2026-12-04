@@ -328,6 +328,7 @@ function qualify_(lead, minScore) {
     if (!email && audit.email) email = audit.email;
     form = audit.contactForm || '';
     score = audit.score; issues = audit.issueText;
+    if (audit.parked || (audit.down && !normUrl_(lead.website))) { site = ''; score = 95; issues = 'No website found'; }
   } else { score = 95; issues = 'No website found'; site = ''; }
   if (!email) return { skip: form ? 'contact form only' : 'no contact' };
   if (score < minScore) return { skip: 'site looks fine (score ' + score + ')' };
@@ -455,8 +456,17 @@ function auditSite_(url) {
     res.score = 30; res.issues.push('blocked'); res.issueText = 'Could not check the site (it blocks automated checks)';
     return res;
   }
-  if (!page || page.code >= 400 || page.html.length < 200 || PARKED.test(page.html.slice(0, 20000))) {
-    res.down = true; res.score = 90; res.issues.push('down'); res.issueText = 'Website did not load (down or parked)';
+  if (page && page.code < 400 && PARKED.test(page.html.slice(0, 20000))) {
+    res.down = true; res.parked = true; res.score = 95; res.issues.push('parked'); res.issueText = 'No website found (domain is parked or for sale)';
+    return res;
+  }
+  if (page && page.code < 400 && page.html.length < 20000 && PLACEHOLDER.test(page.html)) {
+    res.score = 90; res.issues.push('placeholder'); res.issueText = 'Website is an under-construction placeholder';
+    res.email = pickEmail_(page.html, host);
+    return res;
+  }
+  if (!page || page.code >= 500 || page.code === 404 || page.code === 410 || page.html.length < 200) {
+    res.down = true; res.score = 90; res.issues.push('down'); res.issueText = 'Website did not load';
     return res;
   }
   const html = page.html;
@@ -495,7 +505,8 @@ function auditSite_(url) {
   return res;
 }
 
-const PARKED = /domainmarket|domain market|is available for purchase|make an offer on this domain|domain (is )?for sale|buy this domain|this domain (has expired|may be for sale)|parked (free|domain)|sedoparking|hugedomains|godaddy\.com\/forsale|dan\.com|afternic|account suspended|site not found|coming soon<\/title>/i;
+const PLACEHOLDER = /under construction|coming soon|launching soon|site is being built|website is on its way|check back (soon|later)/i;
+const PARKED = /domainmarket|domain market|is available for purchase|make an offer on this domain|domain (is )?for sale|buy this domain|this domain (has expired|may be for sale)|parked (free|domain)|sedoparking|hugedomains|godaddy\.com\/forsale|dan\.com|afternic|account suspended/i;
 
 function humanIssues_(codes) {
   const map = { nomobile: 'it isn\'t set up for phones', nohttps: 'browsers flag it as "Not secure"', legacy: 'it\'s built on an older platform',
@@ -651,6 +662,7 @@ function fill_(tpl, r) {
   const issues = String(r[C['Site Issues']] || '');
   let opener;
   if (!site || /No website/i.test(issues)) opener = 'I was looking for ' + company + ' online and couldn\'t find a website.';
+  else if (/under-construction/i.test(issues)) opener = 'I went to ' + site + ' and it\'s still showing an under-construction page.';
   else if (/did not load/i.test(issues)) opener = 'I tried to pull up ' + site + ' and it didn\'t load for me.';
   else {
     const top = issues.split(/;\s*|\s\|\s/).filter(function (x) { return /phones|Not secure|updated since|older platform|quote|slowly/.test(x); }).slice(0, 2);
