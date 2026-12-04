@@ -38,8 +38,8 @@ const SETTINGS_DEFAULTS = [
   ['BOOKING_URL', 'https://calendar.app.google/YQM26WttMeYMQbDv8', 'Your booking link.'],
   ['MAILING_ADDRESS', '604 Fallon Ave, Wilmington, DE 19804', 'Required in cold email footers (CAN-SPAM).'],
   ['OSM_AREAS', 'Wilmington DE|39.7447|-75.5484;Newark DE|39.6837|-75.7497;New Castle DE|39.6621|-75.5663;Bear DE|39.6293|-75.6585;Middletown DE|39.4496|-75.7163;Hockessin DE|39.7876|-75.6966;Claymont DE|39.8007|-75.4596;Pike Creek DE|39.7310|-75.6982;Dover DE|39.1582|-75.5244;Smyrna DE|39.2998|-75.6046;Milford DE|38.9126|-75.4277;Lewes DE|38.7746|-75.1393;Rehoboth Beach DE|38.7209|-75.0760;Georgetown DE|38.6901|-75.3855;Seaford DE|38.6412|-75.6110;Media PA|39.9168|-75.3877;West Chester PA|39.9607|-75.6055;Kennett Square PA|39.8468|-75.7116;Chester PA|39.8496|-75.3557;Ardmore PA|40.0068|-75.2852;Conshohocken PA|40.0793|-75.3016;Philadelphia Fishtown PA|39.9719|-75.1336;Philadelphia South PA|39.9259|-75.1700;Elkton MD|39.6068|-75.8333', 'Towns the zip-code finder rotates through (name|lat|lon; separated by ;).'],
-  ['T1_SUBJECT', 'quick idea for the {{company}} website', 'First email subject.'],
-  ['T1_BODY', 'Hi {{first_name}},\n\n{{opener}} Most people check a business on their phone before they call, so that usually means missed calls and quote requests.\n\nI\'m Mark, a web designer here in Wilmington. I build fast, modern sites for Delaware and Philly-area businesses, starting at $250. If it\'s useful, I\'ll mock up a homepage concept for {{company}} at no cost so you can see the difference before spending anything.\n\nWant me to put one together?\n\nMark Bockrath\nDelaware Dev & Design\ndedevanddesign.com', 'First email body. Variables: {{first_name}} {{company}} {{opener}} {{site}} {{city}} {{booking}}'],
+  ['T1_SUBJECT', 'quick idea for {{company}}', 'First email subject.'],
+  ['T1_BODY', 'Hi {{first_name}},\n\n{{opener}} {{why}}\n\nI\'m Mark, a web designer here in Wilmington. I build fast, modern sites for Delaware and Philly-area businesses, starting at $250. If it\'s useful, I\'ll mock up a homepage concept for {{company}} at no cost so you can see the difference before spending anything.\n\nWant me to put one together?\n\nMark Bockrath\nDelaware Dev & Design\ndedevanddesign.com', 'First email body. Variables: {{first_name}} {{company}} {{opener}} {{why}} {{site}} {{city}} {{booking}}'],
   ['T2_BODY', 'Hi {{first_name}},\n\nJust bumping this up. Happy to send over the homepage concept for {{company}}, no call needed. If a quick chat is easier, grab 15 minutes here: {{booking}}\n\nMark', 'Follow-up #1 (same thread).'],
   ['T3_BODY', 'Hi {{first_name}},\n\nI\'ll stop here so I\'m not cluttering your inbox. If a new site for {{company}} ever moves up the list, just reply and I\'ll send the concept.\n\nThanks,\nMark', 'Follow-up #2 (same thread). Last email.'],
   ['LAST_FIND', '', 'Set by the engine.'],
@@ -123,6 +123,17 @@ function ensureTabs_(ss) {
   const st = tab_(ss, 'Settings', ['Key', 'Value', 'What it does']);
   const have = st.getLastRow() > 1 ? st.getRange(2, 1, st.getLastRow() - 1, 1).getValues().map(function (r) { return r[0]; }) : [];
   SETTINGS_DEFAULTS.forEach(function (r) { if (have.indexOf(r[0]) < 0) st.appendRow(r); });
+  const subj = have.indexOf('T1_SUBJECT');
+  if (subj >= 0 && String(st.getRange(subj + 2, 2).getValue()) === 'quick idea for the {{company}} website') st.getRange(subj + 2, 2).setValue('quick idea for {{company}}');
+  const t1 = have.indexOf('T1_BODY');
+  if (t1 >= 0) {
+    const cell = st.getRange(t1 + 2, 2);
+    const cur = String(cell.getValue());
+    if (cur.indexOf('{{why}}') < 0 && cur.indexOf('Most people check a business on their phone before they call, so that usually means missed calls and quote requests.') >= 0) {
+      cell.setValue(cur.replace('Most people check a business on their phone before they call, so that usually means missed calls and quote requests.', '{{why}}'));
+      st.getRange(t1 + 2, 3).setValue('First email body. Variables: {{first_name}} {{company}} {{opener}} {{why}} {{site}} {{city}} {{booking}}');
+    }
+  }
   st.setColumnWidth(2, 420); st.setColumnWidth(3, 420);
   st.getRange('B:C').setWrap(true);
   tab_(ss, 'Import SBA', ['Business name', 'Contact person\'s name', 'Contact person\'s email', 'Address line 1', 'Address line 2', 'City', 'State', 'Zipcode', 'Phone number', 'Website', 'Business trade name', 'County name', 'Year established', 'Primary NAICS code']);
@@ -680,7 +691,32 @@ function fill_(tpl, r) {
   }
   return String(tpl).replace(/\{\{first_name\}\}/g, first && first.length > 1 ? cap_(first) : 'there')
     .replace(/\{\{company\}\}/g, company).replace(/\{\{opener\}\}/g, opener).replace(/\{\{site\}\}/g, site || company)
-    .replace(/\{\{city\}\}/g, String(r[C['City']] || 'Delaware')).replace(/\{\{booking\}\}/g, setting_('BOOKING_URL', ''));
+    .replace(/\{\{city\}\}/g, String(r[C['City']] || 'Delaware')).replace(/\{\{booking\}\}/g, setting_('BOOKING_URL', ''))
+    .replace(/\{\{why\}\}/g, whyLine_(r));
+}
+
+/** One sentence on why the site matters for THIS kind of business (from Category / name). */
+function whyLine_(r) {
+  const cat = String(r[C['Category']] || '').toLowerCase(), name = String(r[C['Business']] || '').toLowerCase();
+  const city = String(r[C['City']] || '').trim();
+  const where = city ? ' in ' + city : ' around here';
+  const rules = [
+    [/child|daycare|learning center|preschool|tutor|school|academy|education|training/, 'For families comparing options' + where + ', the website is usually what decides who they call for a tour.'],
+    [/restaurant|cafe|coffee|bakery|pizza|bar\b|pub|grill|diner|catering|food|deli|kitchen|brew|winery|ice cream/, 'For a place like yours, that\'s where people check the menu, hours and ordering before they decide where to eat' + where + '.'],
+    [/hvac|heating|cooling|air condition|plumb|roof|construct|contract|electric|landscap|lawn|fence|paving|excavat|pool|remodel|carpent|paint|masonry|concrete|gutter|siding|flooring|cabinet|cleaning|janitorial|pest|tree|moving|handyman|locksmith|lock/, 'For a contractor, the website is where homeowners' + where + ' decide who gets the call for an estimate.'],
+    [/dent|medical|health|clinic|doctor|chiro|therap|physical|counsel|mental|wellness|massage|spa|salon|barber|beauty|nail|fitness|gym|yoga|pilates|martial|karate|dance|vet|animal|pet|optom|eye/, 'For a practice like yours, most new clients want to see your services and book online before they ever pick up the phone.'],
+    [/law|legal|attorney|account|cpa|tax|bookkeep|financ|insur|real estate|realt|propert|mortgage|consult|engineer|architect|professional services/, 'For a professional firm, the website is the first credibility check a referral does before they call you.'],
+    [/nonprofit|church|ministr|foundation|charit|association|society|community/, 'For a nonprofit, the site is where donors and volunteers decide whether to give their time or money.'],
+    [/retail|shop|store|boutique|jewel|florist|gift|furniture|auto|tire|repair|car |motor|upholster|tailor|alteration|photo/, 'For a local shop, it\'s where people check what you offer and when you\'re open before they make the trip.'],
+    [/manufactur|wholesale|transport|trucking|logistic|industrial|supply|distribut/, 'For B2B buyers, a dated or missing site makes it harder to get on approved-vendor lists and win bids.'],
+  ];
+  const texts = [name + ' ' + cat, cat, name];
+  const childFirst = rules[0][0].test(name);
+  if (!childFirst) {
+    for (let i = 0; i < rules.length; i++) if (rules[i][0].test(cat)) return rules[i][1];
+  }
+  for (let i = 0; i < rules.length; i++) if (rules[i][0].test(texts[0])) return rules[i][1];
+  return 'For a local business, the website is usually the first impression before anyone calls' + (city ? ', especially for people searching' + where : '') + '.';
 }
 
 function footer_() {
