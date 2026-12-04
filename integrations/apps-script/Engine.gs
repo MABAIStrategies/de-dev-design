@@ -32,7 +32,7 @@ const SETTINGS_DEFAULTS = [
   ['FIRST_TOUCH_PER_DAY', '12', 'New prospects emailed per weekday. Keep at 15 or less on a free Gmail account.'],
   ['FOLLOWUP_DAYS', '4,10', 'Days after the first email that follow-up #1 and #2 go out (same thread).'],
   ['MIN_SCORE', '40', 'Only email leads whose site score is at least this (higher = worse site = better prospect).'],
-  ['NEW_LEADS_PER_DAY', '30', 'Max new leads added per day. The finder runs every 2 hours (5am-9pm) until it hits this.'],
+  ['NEW_LEADS_PER_DAY', '30', 'Max new ready-to-email leads added per day (site score >= MIN_SCORE, has an email). The finder runs every 2 hours, 5am-9pm, until it hits this. Weak or uncontactable finds are skipped quietly.'],
   ['NOTIFY_EMAIL', 'dedevanddesign@gmail.com', 'Where reply alerts and the Monday digest go.'],
   ['FROM_NAME', 'Mark | Delaware Dev & Design', 'Sender name prospects see.'],
   ['BOOKING_URL', 'https://calendar.app.google/YQM26WttMeYMQbDv8', 'Your booking link.'],
@@ -280,7 +280,7 @@ function findLeads_() {
   const ordered = enabled.slice(rot).concat(enabled.slice(0, rot));
   const perSource = Math.max(3, Math.ceil(target / enabled.length));
   const minScore = Number(setting_('MIN_SCORE', 40));
-  let addedTotal = 0;
+  let addedTotal = 0, checked = 0;
   const newRows = [];
   ordered.forEach(function (s) {
     let addedHere = 0, guard = 0;
@@ -293,7 +293,8 @@ function findLeads_() {
         if (isDup_(dd, lead)) continue;
         const row = qualify_(lead, minScore);
         remember_(dd, lead);
-        if (!row) { seen_(ss, lead, 'unqualified'); continue; }
+        checked++;
+        if (row.skip) { seen_(ss, lead, row.skip); continue; }
         newRows.push(row); addedHere++;
       }
     }
@@ -305,7 +306,7 @@ function findLeads_() {
     leads.getRange(lastRow_(leads) + 1, 1, newRows.length, LEAD_HEADERS.length).setValues(newRows);
   }
   props.setProperty(dayKey, String(already + addedTotal));
-  return 'added ' + addedTotal + ' (today ' + (already + addedTotal) + ')';
+  return 'checked ' + checked + ', added ' + addedTotal + ' ready-to-email (today ' + (already + addedTotal) + ')';
 }
 
 /** Audit + score a raw lead. Returns a Leads row, or null if it can't be contacted. */
@@ -328,7 +329,8 @@ function qualify_(lead, minScore) {
     form = audit.contactForm || '';
     score = audit.score; issues = audit.issueText;
   } else { score = 95; issues = 'No website found'; site = ''; }
-  if (!email && !form) return null;
+  if (!email) return { skip: form ? 'contact form only' : 'no contact' };
+  if (score < minScore) return { skip: 'site looks fine (score ' + score + ')' };
   const row = blankRow_();
   row[C['Lead ID']] = newId_();
   row[C['Business']] = lead.business;
@@ -344,7 +346,7 @@ function qualify_(lead, minScore) {
   row[C['Source']] = lead.source;
   row[C['Site Score']] = score;
   row[C['Site Issues']] = issues;
-  row[C['Stage']] = !email ? 'Form Only' : (score >= minScore ? 'New' : 'Low Fit');
+  row[C['Stage']] = 'New';
   row[C['Touches']] = 0;
   row[C['Notes']] = lead.notes || '';
   row[C['Added']] = new Date();
@@ -431,6 +433,7 @@ function overpass_(q) {
       const r = UrlFetchApp.fetch(urls[i], { method: 'post', payload: { data: q }, muteHttpExceptions: true, headers: { 'User-Agent': DDD.UA } });
       const txt = r.getContentText();
       if (r.getResponseCode() === 200 && txt.charAt(0) === '{') return JSON.parse(txt);
+      log_('overpass ' + urls[i] + ' HTTP ' + r.getResponseCode());
     } catch (e) { log_('overpass ' + urls[i] + ' ' + e); }
   }
   return { elements: [] };
@@ -492,7 +495,7 @@ function auditSite_(url) {
   return res;
 }
 
-const PARKED = /domain (is )?for sale|buy this domain|this domain (has expired|may be for sale)|parked (free|domain)|sedoparking|hugedomains|godaddy\.com\/forsale|dan\.com|afternic|account suspended|site not found|coming soon<\/title>/i;
+const PARKED = /domainmarket|domain market|is available for purchase|make an offer on this domain|domain (is )?for sale|buy this domain|this domain (has expired|may be for sale)|parked (free|domain)|sedoparking|hugedomains|godaddy\.com\/forsale|dan\.com|afternic|account suspended|site not found|coming soon<\/title>/i;
 
 function humanIssues_(codes) {
   const map = { nomobile: 'it isn\'t set up for phones', nohttps: 'browsers flag it as "Not secure"', legacy: 'it\'s built on an older platform',
@@ -508,7 +511,7 @@ function humanIssues_(codes) {
 function pickEmail_(html, host) {
   const text = html.replace(/&#64;|&#x40;|\[at\]|\(at\)/gi, '@').replace(/%40/g, '@');
   const found = (text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || []).map(function (e) { return e.toLowerCase().replace(/^(mailto:|u003e)/, ''); })
-    .filter(function (e) { return !/\.(png|jpe?g|gif|svg|webp|css|js)$/.test(e) && !/(example|domain|yourdomain|email|sentry|wixpress|sentry-next|godaddy|wordpress|schema|w3)\.(com|org|io)$/.test(e) && !/^(noreply|no-reply|donotreply|privacy|abuse|webmaster)@/.test(e); });
+    .filter(function (e) { return !/\.(png|jpe?g|gif|svg|webp|css|js)$/.test(e) && !/(example|domain|yourdomain|email|sentry|wixpress|sentry-next|godaddy|wordpress|schema|w3|domainmarket|sedo|hugedomains|afternic|dan)\.(com|org|io)$/.test(e) && !/^(noreply|no-reply|donotreply|privacy|abuse|webmaster)@/.test(e); });
   if (!found.length) return '';
   const base = host.replace(/^www\./, '');
   const same = found.filter(function (e) { return e.split('@')[1].indexOf(base) >= 0; });
