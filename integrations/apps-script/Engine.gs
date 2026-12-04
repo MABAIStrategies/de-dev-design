@@ -32,7 +32,7 @@ const SETTINGS_DEFAULTS = [
   ['FIRST_TOUCH_PER_DAY', '12', 'New prospects emailed per weekday. Keep at 15 or less on a free Gmail account.'],
   ['FOLLOWUP_DAYS', '4,10', 'Days after the first email that follow-up #1 and #2 go out (same thread).'],
   ['MIN_SCORE', '40', 'Only email leads whose site score is at least this (higher = worse site = better prospect).'],
-  ['NEW_LEADS_PER_DAY', '30', 'How many new qualified leads the finder tries to add each morning.'],
+  ['NEW_LEADS_PER_DAY', '30', 'Max new leads added per day. The finder runs every 2 hours (5am-9pm) until it hits this.'],
   ['NOTIFY_EMAIL', 'dedevanddesign@gmail.com', 'Where reply alerts and the Monday digest go.'],
   ['FROM_NAME', 'Mark | Delaware Dev & Design', 'Sender name prospects see.'],
   ['BOOKING_URL', 'https://calendar.app.google/YQM26WttMeYMQbDv8', 'Your booking link.'],
@@ -55,6 +55,7 @@ const SOURCE_ROWS = [
 ];
 
 const CHAINS = /\b(walmart|target|mcdonald|starbucks|wawa|cvs|walgreens|rite aid|dunkin|subway|7-eleven|wells fargo|bank of america|td bank|pnc|chase|citizens|santander|m&t|home depot|lowe|giant|acme|shoprite|safeway|dollar|autozone|advance auto|jiffy lube|planet fitness|chick-fil-a|wendy|burger king|taco bell|domino|papa john|pizza hut|ups store|fedex|verizon|at&t|t-mobile|sprint|panera|chipotle|applebee|olive garden|petsmart|petco|staples|best buy|aldi|lidl|marshalls|tj maxx|kohl|ross|five below|great clips|supercuts|sherwin|h&r block|jackson hewitt|state farm|allstate|geico|edward jones|re\/max|century 21|keller williams|coldwell|long & foster)\b/i;
+const GENERIC = /^(university|college|church|school|schools|foundation|association|society|club|center|centre|academy|council|community|ministries|ministry|fellowship|league|union|alliance|network|institute|hospital|solutions|care|health|home|homes|learning|children|family|families|friends|youth|united|first|new|life|global|world|national|american|state|county|city|local|support|project|program|fund|partners|properties|consulting|management|construction|cleaning|design|designs|marketing|media|tech|technologies|systems|transport|trucking|logistics|auto|repair|beauty|salon|studio|restaurant|grill|cafe|pizza|kitchen|market|store|shop|express|plus|pro|pros|best|quality|premier|elite|royal|golden|green|blue|star)$/;
 const FREE_MAIL = /@(gmail|yahoo|hotmail|outlook|aol|comcast|verizon|icloud|me|msn|live|att|sbcglobal|ymail|protonmail)\./i;
 
 /* ============================== PUBLIC ENTRY POINTS ============================== */
@@ -261,18 +262,27 @@ function migrateLegacy_(ss) {
 function findLeads_() {
   const t0 = Date.now();
   const ss = ss_();
-  const target = Number(setting_('NEW_LEADS_PER_DAY', 30));
+  const hour = Number(Utilities.formatDate(new Date(), DDD.TZ, 'H'));
+  const props = PropertiesService.getScriptProperties();
+  const dayKey = 'FOUND_' + today_();
+  const already = Number(props.getProperty(dayKey) || 0);
+  const target = Number(setting_('NEW_LEADS_PER_DAY', 30)) - already;
+  if (target <= 0) return 'daily target reached (' + already + ')';
+  if (hour < 5 || hour > 21) return 'outside hours';
   const dd = dedupeIndex_(ss);
   const src = ss.getSheetByName('Sources');
   const srcRows = src.getRange(2, 1, src.getLastRow() - 1, 6).getValues();
   const enabled = srcRows.map(function (r, i) { return { name: r[0], on: r[1] === true, cursor: Number(r[2]) || 0, row: i + 2, added: Number(r[4]) || 0 }; })
     .filter(function (s) { return s.on && FINDERS[s.name]; });
   if (!enabled.length) return 'no sources enabled';
-  const perSource = Math.ceil(target / enabled.length);
+  const rot = Number(props.getProperty('FINDER_ROT') || 0) % enabled.length;
+  props.setProperty('FINDER_ROT', String(rot + 1));
+  const ordered = enabled.slice(rot).concat(enabled.slice(0, rot));
+  const perSource = Math.max(3, Math.ceil(target / enabled.length));
   const minScore = Number(setting_('MIN_SCORE', 40));
   let addedTotal = 0;
   const newRows = [];
-  enabled.forEach(function (s) {
+  ordered.forEach(function (s) {
     let addedHere = 0, guard = 0;
     while (addedHere < perSource && Date.now() - t0 < DDD.TIME_BUDGET_MS && guard++ < 6) {
       let batch;
@@ -294,7 +304,8 @@ function findLeads_() {
     const leads = ss.getSheetByName('Leads');
     leads.getRange(lastRow_(leads) + 1, 1, newRows.length, LEAD_HEADERS.length).setValues(newRows);
   }
-  return 'added ' + addedTotal;
+  props.setProperty(dayKey, String(already + addedTotal));
+  return 'added ' + addedTotal + ' (today ' + (already + addedTotal) + ')';
 }
 
 /** Audit + score a raw lead. Returns a Leads row, or null if it can't be contacted. */
@@ -350,10 +361,12 @@ const FINDERS = {
     const take = Math.min(n, last - (s.cursor + 1));
     const rows = sh.getRange(s.cursor + 2, 1, take, 14).getValues();
     s.cursor += take;
+    const clean = function (v) { v = String(v || '').trim(); return /hidden this/i.test(v) ? '' : v; };
     return rows.map(function (r) {
+      r = r.map(clean);
       const name = String(r[10] || r[0]).trim();
       return { business: titleCase_(name), contactName: titleCase_(String(r[1]).trim()), email: String(r[2]).trim(), city: titleCase_(String(r[5])),
-        state: String(r[6]), zip: String(r[7]).slice(0, 5), phone: String(r[8]), website: String(r[9]), category: naics_(r[13]),
+        state: /delaware/i.test(r[6]) ? 'DE' : String(r[6]), zip: String(r[7]).slice(0, 5), phone: String(r[8]), website: String(r[9]), category: naics_(r[13]),
         notes: r[12] ? 'Est. ' + r[12] : '', source: 'SBA', discover: !String(r[9]).trim() };
     }).filter(function (l) { return l.business && /@/.test(l.email); });
   },
@@ -387,7 +400,7 @@ const FINDERS = {
     s.cursor = page + 1;
     if (!res || !res.organizations || !res.organizations.length) { s.cursor = 0; return []; }
     return res.organizations.filter(function (o) {
-      return !/\b(TRUST|FUND|PAC|POLITICAL|HOMEOWNERS|CONDOMINIUM|CONDO|MAINTENANCE CORP|PATIENT ASSISTANCE|RETIREMENT|PENSION|VEBA|EMPLOYEES BENEFIT|INSURANCE)\b/i.test(o.name);
+      return !/\b(TRUST|FUND|PAC|POLITICAL|HOMEOWNERS|CONDOMINIUM|CONDO|MAINTENANCE CORP|PATIENT ASSISTANCE|RETIREMENT|PENSION|VEBA|EMPLOYEES BENEFIT|INSURANCE|UNIVERSITY|COLLEGE|HOSPITAL|HEALTH SYSTEM|LINUX|NATIONAL|INTERNATIONAL|AMERICAN|GLOBAL|WORLD)\b/i.test(o.name);
     }).map(function (o) {
       return { business: titleCase_(o.name), city: titleCase_(o.city), state: o.state, category: 'nonprofit' + (o.ntee_code ? ' (' + o.ntee_code + ')' : ''),
         notes: 'EIN ' + (o.strein || o.ein), source: 'NONPROFIT', discover: true, org: true };
@@ -412,11 +425,12 @@ const FINDERS = {
 };
 
 function overpass_(q) {
-  const urls = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  const urls = ['https://overpass.private.coffee/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
   for (let i = 0; i < urls.length; i++) {
     try {
       const r = UrlFetchApp.fetch(urls[i], { method: 'post', payload: { data: q }, muteHttpExceptions: true, headers: { 'User-Agent': DDD.UA } });
-      if (r.getResponseCode() === 200) return JSON.parse(r.getContentText());
+      const txt = r.getContentText();
+      if (r.getResponseCode() === 200 && txt.charAt(0) === '{') return JSON.parse(txt);
     } catch (e) { log_('overpass ' + urls[i] + ' ' + e); }
   }
   return { elements: [] };
@@ -430,7 +444,14 @@ function auditSite_(url) {
   if (!host) { res.down = true; res.score = 90; res.issueText = 'Website address is invalid'; return res; }
   let page = get_('https://' + host);
   if (page && page.code < 400) res.https = true;
-  else { page = get_('http://' + host); }
+  else {
+    const p2 = get_('http://' + host);
+    if (p2 && (!page || p2.code < 400)) page = p2;
+  }
+  if (page && [401, 403, 406, 429, 503].indexOf(page.code) >= 0) {
+    res.score = 30; res.issues.push('blocked'); res.issueText = 'Could not check the site (it blocks automated checks)';
+    return res;
+  }
   if (!page || page.code >= 400 || page.html.length < 200 || PARKED.test(page.html.slice(0, 20000))) {
     res.down = true; res.score = 90; res.issues.push('down'); res.issueText = 'Website did not load (down or parked)';
     return res;
@@ -506,15 +527,18 @@ function guessWebsite_(name, preferOrg) {
   const slugs = unique_([tokens.join(''), full.join(''), tokens.filter(function (t) { return t !== 'and'; }).join(''), tokens.join('-'), tokens.join('') + 'de', tokens.slice(0, 2).join('')])
     .filter(function (s) { return s.length >= 4 && s.length <= 40; }).slice(0, 4);
   const tlds = preferOrg ? ['.org', '.com'] : ['.com', '.net'];
-  const key = tokens.filter(function (t) { return t.length >= 3 && t !== 'and'; });
+  const key = tokens.filter(function (t) { return t.length >= 3 && t !== 'and' && !GENERIC.test(t); });
+  if (!key.length || (key.length === 1 && key[0].length < 6)) return '';
   for (let i = 0; i < slugs.length; i++) {
     for (let j = 0; j < tlds.length; j++) {
       const url = 'https://' + slugs[i] + tlds[j];
       const p = get_(url);
       if (!p || p.code >= 400 || PARKED.test(p.html.slice(0, 20000))) continue;
       const txt = p.html.slice(0, 30000).toLowerCase();
+      const title = ((txt.match(/<title[^>]*>([^<]*)/) || [])[1] || '');
       const hits = key.filter(function (t) { return txt.indexOf(t) >= 0; }).length;
-      if (key.length && hits / key.length >= 0.6) return url;
+      const inTitle = key.some(function (t) { return title.indexOf(t) >= 0; });
+      if (inTitle && hits / key.length >= 0.75) return url;
     }
   }
   return '';
@@ -809,7 +833,7 @@ function guard_(stampKey, fn) {
 function installTriggers_() {
   const handlers = ['runFinder', 'runSender', 'runReplyCheck', 'runNightly', 'runWeeklyDigest'];
   ScriptApp.getProjectTriggers().forEach(function (t) { if (handlers.indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('runFinder').timeBased().everyDays(1).atHour(6).inTimezone(DDD.TZ).create();
+  ScriptApp.newTrigger('runFinder').timeBased().everyHours(2).create();
   ScriptApp.newTrigger('runSender').timeBased().everyDays(1).atHour(10).inTimezone(DDD.TZ).create();
   ScriptApp.newTrigger('runReplyCheck').timeBased().everyHours(1).create();
   ScriptApp.newTrigger('runNightly').timeBased().everyDays(1).atHour(22).inTimezone(DDD.TZ).create();
