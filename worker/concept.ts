@@ -156,7 +156,7 @@ async function scan(site: string, theme: Theme, email: string, phone: string, na
       const src = pickSrc(el);
       if (!src || /^data:/.test(src)) return;
       const attrs = [el.getAttribute('alt'), el.getAttribute('class'), el.getAttribute('id'), src].join(' ').toLowerCase();
-      const w = parseInt(el.getAttribute('width') || '0'), h = parseInt(el.getAttribute('height') || '0');
+      const w = parseInt(el.getAttribute('width') || '0') || parseInt((el.getAttribute('sizes') || '').match(/^(\d+)px$/)?.[1] || '0'), h = parseInt(el.getAttribute('height') || '0');
       order++;
       if (/icon|sprite|pixel|spacer|badge|avatar|emoji|facebook|twitter|instagram|linkedin|youtube|google|yelp|bbb|angi|houzz|homeadvisor|nextdoor|loader|arrow|payment|visa|mastercard|amex|discover|paypal|seal|award|widget|captcha|gravatar|wp-includes|plugins\//i.test(attrs)) return;
       if (/logo/.test(attrs)) { logos.push({ src, score: 10 - Math.min(order, 9) }); return; }
@@ -180,7 +180,7 @@ async function scan(site: string, theme: Theme, email: string, phone: string, na
 
   // Photos: og:image first, then the strongest page images. Keep only real, decently sized images.
   const cand: string[] = [];
-  const push = (u: string) => { const a = abs(u); if (a && /^https?:/.test(a) && !cand.includes(a)) cand.push(a); };
+  const push = (u: string) => { const a = bigger(abs(u)); if (a && /^https?:/.test(a) && !/blur_\d/.test(a) && !cand.includes(a)) cand.push(a); };
   if (meta['og:image']) push(meta['og:image']);
   imgs.sort((a, b) => b.score - a.score).forEach((x) => push(x.src));
   const checked = await Promise.all(cand.slice(0, 10).map((u) => probe(u, 25000)));
@@ -207,6 +207,15 @@ async function scan(site: string, theme: Theme, email: string, phone: string, na
     badges: pickBadges(text),
     accent: brandColor(meta['theme-color'] || meta['msapplication-tilecolor'] || ''),
   };
+}
+
+/** Ask image CDNs for a large version instead of the thumbnail the page happened to use. */
+function bigger(u: string): string {
+  if (!u) return u;
+  const wix = u.match(/^https:\/\/static\.wixstatic\.com\/media\/([^/?#]+)/);
+  if (wix) { const id = decodeURIComponent(wix[1]); return `https://static.wixstatic.com/media/${id}/v1/fit/w_1600,h_1600,q_82/${id}`; }
+  if (/squarespace-cdn\.com/.test(u)) return u.replace(/\?.*$/, '') + '?format=1500w';
+  return u.replace(/-\d{2,4}x\d{2,4}(\.(?:jpe?g|png|webp))(\?.*)?$/i, '$1');
 }
 
 async function probe(url: string, minBytes: number): Promise<boolean> {
