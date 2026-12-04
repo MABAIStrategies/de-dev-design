@@ -331,6 +331,7 @@ function qualify_(lead, minScore) {
     if (audit.parked || (audit.down && !normUrl_(lead.website))) { site = ''; score = 95; issues = 'No website found'; }
   } else { score = 95; issues = 'No website found'; site = ''; }
   if (!email) return { skip: form ? 'contact form only' : 'no contact' };
+  if (!hasMx_(email)) return { skip: 'email domain has no mail server' };
   if (score < minScore) return { skip: 'site looks fine (score ' + score + ')' };
   const row = blankRow_();
   row[C['Lead ID']] = newId_();
@@ -611,12 +612,21 @@ function sendDaily_() {
     } catch (err) { log_('follow-up failed ' + r[C['Business']] + ': ' + err); r[C['Notes']] = appendNote_(r[C['Notes']], 'follow-up failed: ' + err); dirty[i] = true; }
   }
 
-  // 2) First touches.
+  // 2) First touches. Brake: if recent bounces are high, stop and turn auto-send off.
+  const brake = bounceRate_(ss, data);
+  if (brake.sent >= 20 && brake.rate > 0.05) {
+    setSetting_('AUTO_SEND', 'FALSE');
+    GmailApp.sendEmail(setting_('NOTIFY_EMAIL', me), 'DDD paused: bounce rate ' + Math.round(brake.rate * 100) + '%',
+      brake.bounced + ' of the last ' + brake.sent + ' first emails bounced. Auto-send is now OFF to protect the Gmail account. Check the Bounced leads, then set AUTO_SEND back to TRUE.', { name: 'DDD Engine' });
+    flush_(sh, data, dirty);
+    return 'paused: bounce rate ' + brake.bounced + '/' + brake.sent;
+  }
   for (let k = 0; k < eligible.length && sentFirst < cap; k++) {
     const i = eligible[k], r = data[i];
     const email = String(r[C['Email']]).toLowerCase().trim();
     if (!isEmail_(email)) continue;
     if (dnc[email] || dnc[email.split('@')[1]]) { r[C['Stage']] = 'Do Not Contact'; dirty[i] = true; continue; }
+    if (!hasMx_(email)) { r[C['Stage']] = 'Bounced'; r[C['Notes']] = appendNote_(r[C['Notes']], 'Email domain has no mail server; not sent'); dirty[i] = true; continue; }
     if (MailApp.getRemainingDailyQuota() < 10) break;
     if (GmailApp.search('in:sent to:' + email, 0, 1).length) {
       r[C['Stage']] = 'Contacted'; r[C['Touches']] = Math.max(1, Number(r[C['Touches']]) || 0);
@@ -903,6 +913,35 @@ function dncSet_(ss) {
   return s;
 }
 function addDnc_(ss, email, reason) { if (email) ss.getSheetByName('Do Not Contact').appendRow([String(email).toLowerCase(), reason, new Date()]); }
+
+/** True if the email's domain can receive mail (free DNS check via Google). Fails open if DNS lookup errors. */
+const MX_CACHE = {};
+function hasMx_(email) {
+  const d = String(email || '').split('@')[1];
+  if (!d) return false;
+  if (FREE_MAIL.test(email)) return true;
+  if (MX_CACHE[d] !== undefined) return MX_CACHE[d];
+  let ok = true;
+  try {
+    const r = UrlFetchApp.fetch('https://dns.google/resolve?type=MX&name=' + encodeURIComponent(d), { muteHttpExceptions: true });
+    if (r.getResponseCode() === 200) {
+      const j = JSON.parse(r.getContentText());
+      ok = j.Status === 0 && Array.isArray(j.Answer) && j.Answer.some(function (a) { return a.type === 15 && !/^0 \.$/.test(a.data); });
+    }
+  } catch (e) { ok = true; }
+  MX_CACHE[d] = ok;
+  return ok;
+}
+
+/** Bounces among first emails sent in the last 14 days. */
+function bounceRate_(ss, data) {
+  const since = addDays_(new Date(), -14);
+  const log = ss.getSheetByName('Send Log').getDataRange().getValues().slice(1)
+    .filter(function (r) { return String(r[5]) === 'initial' && toDate_(r[0]) && toDate_(r[0]) >= since; });
+  const sentTo = {}; log.forEach(function (r) { sentTo[String(r[2]).toLowerCase()] = 1; });
+  const bounced = data.slice(1).filter(function (r) { return r[C['Stage']] === 'Bounced' && sentTo[String(r[C['Email']]).toLowerCase()]; }).length;
+  return { sent: log.length, bounced: bounced, rate: log.length ? bounced / log.length : 0 };
+}
 
 /** Last row with a value in column A (checkbox/format-only rows don't count). */
 function lastRow_(sh) {
