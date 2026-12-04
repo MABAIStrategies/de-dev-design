@@ -14,9 +14,11 @@ function doPost(e) {
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (body.secret !== SECRET) return out_({ ok: false, error: 'unauthorized' });
+    if (body.op) return out_(engineOp_(body));
     const lead = body.lead || {};
     const results = { logged: false, notified: false, confirmed: false };
     try { logLead_(lead); results.logged = true; } catch (err) { console.error('log failed', err); }
+    try { engineInbound_(lead); results.pipeline = true; } catch (err) { console.error('pipeline failed', err); }
     try { notifyOwner_(lead); results.notified = true; } catch (err) { console.error('notify failed', err); }
     if (isEmail_(lead.email)) {
       try { confirmVisitor_(lead); results.confirmed = true; } catch (err) { console.error('confirm failed', err); }
@@ -43,7 +45,7 @@ function esc_(v) { return s_(v).replace(/[&<>"']/g, function (c) { return '&#' +
 
 function sheet_() {
   const props = PropertiesService.getScriptProperties();
-  const id = props.getProperty('SHEET_ID');
+  const id = (typeof DDD !== 'undefined' && DDD.SHEET_ID) || props.getProperty('SHEET_ID');
   let ss = null;
   if (id) { try { ss = SpreadsheetApp.openById(id); } catch (err) { ss = null; } }
   if (!ss) {
@@ -55,7 +57,7 @@ function sheet_() {
     first.setFrozenRows(1);
     first.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold');
   }
-  return ss.getSheetByName('Leads') || ss.getSheets()[0];
+  return ss.getSheetByName('Website Leads') || ss.insertSheet('Website Leads');
 }
 
 function logLead_(lead) {
