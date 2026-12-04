@@ -18,5 +18,6 @@
     "NEXUS_SUPABASE_URL": "https://bspmjjisksiharxcosly.supabase.co"
   },
   "browser": { "binding": "BROWSER" },
+  "kv_namespaces": [{ "binding": "CONCEPTS", "id": "1be5f1932d8f4106aab6ea28d7b748c8" }],
   "observability": { "enabled": true }
 }
