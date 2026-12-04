@@ -14,6 +14,7 @@ export interface Theme {
   hint: RegExp; // what counts as a real service heading on the prospect's own site
   steps: [string, string][];
   about: (name: string, city: string) => string;
+  svcHead?: string;
   art: string; // icon used as the hero illustration when no photo is available
 }
 
@@ -119,6 +120,7 @@ export const THEMES: Record<string, Theme> = {
     art: 'hammer',
   },
   restaurant: {
+    svcHead: 'Come hungry. Leave happy.',
     label: 'Restaurant', font: 'fraunces',
     pal: { dark: '#1a0f0a', dark2: '#2a1810', accent: '#f59e0b', accent2: '#ef4444', light: '#fbf7f1', ink: '#23160f' },
     headline: (c) => `Good food, good people${c ? `, right here in ${c}` : ''}.`,
@@ -135,6 +137,7 @@ export const THEMES: Record<string, Theme> = {
     art: 'utensils',
   },
   salon: {
+    svcHead: 'Services made for you.',
     label: 'Salon & Spa', font: 'fraunces',
     pal: { dark: '#1d1418', dark2: '#2b1d23', accent: '#e8a0b4', accent2: '#c9a27e', light: '#fcf8f6', ink: '#2a1d22' },
     headline: () => `Look good. Feel even better.`,
@@ -152,6 +155,7 @@ export const THEMES: Record<string, Theme> = {
     art: 'scissors',
   },
   barber: {
+    svcHead: 'Cuts, fades and everything in between.',
     label: 'Barbershop', font: 'sora',
     pal: { dark: '#0e0f12', dark2: '#1a1c22', accent: '#d4a853', accent2: '#b91c1c', light: '#f6f5f2', ink: '#16171a' },
     headline: () => `Sharp cuts. No waiting around.`,
@@ -169,6 +173,7 @@ export const THEMES: Record<string, Theme> = {
     art: 'scissors',
   },
   fitness: {
+    svcHead: 'Find the training that fits you.',
     label: 'Fitness', font: 'sora',
     pal: { dark: '#0a0d14', dark2: '#121a2b', accent: '#a3e635', accent2: '#22d3ee', light: '#f4f6f8', ink: '#0d1320' },
     headline: () => `Stronger starts here.`,
@@ -186,6 +191,7 @@ export const THEMES: Record<string, Theme> = {
     art: 'dumbbell',
   },
   martial: {
+    svcHead: 'Programs for every age and level.',
     label: 'Martial Arts', font: 'sora',
     pal: { dark: '#100b0b', dark2: '#1f1313', accent: '#ef4444', accent2: '#f59e0b', light: '#f8f6f4', ink: '#1a1212' },
     headline: () => `Confidence, discipline, and a great workout.`,
@@ -203,6 +209,7 @@ export const THEMES: Record<string, Theme> = {
     art: 'shield',
   },
   medical: {
+    svcHead: 'How we can help.',
     label: 'Health & Wellness', font: 'jakarta',
     pal: { dark: '#0a1a1f', dark2: '#0f2730', accent: '#2dd4bf', accent2: '#60a5fa', light: '#f4f9f9', ink: '#0f2229' },
     headline: () => `Care that puts you first.`,
@@ -220,6 +227,7 @@ export const THEMES: Record<string, Theme> = {
     art: 'plus',
   },
   law: {
+    svcHead: 'How we can help.',
     label: 'Professional Services', font: 'fraunces',
     pal: { dark: '#0d1220', dark2: '#161d33', accent: '#c9a96e', accent2: '#7c9cd6', light: '#f7f6f3', ink: '#141a2a' },
     headline: () => `Clear advice. Real answers.`,
@@ -237,6 +245,7 @@ export const THEMES: Record<string, Theme> = {
     art: 'scale',
   },
   accounting: {
+    svcHead: 'Services for people and businesses.',
     label: 'Accounting & Tax', font: 'jakarta',
     pal: { dark: '#0b1620', dark2: '#11222f', accent: '#34d399', accent2: '#60a5fa', light: '#f5f8f7', ink: '#0f1f2a' },
     headline: () => `Numbers handled. Peace of mind included.`,
@@ -254,6 +263,7 @@ export const THEMES: Record<string, Theme> = {
     art: 'chart',
   },
   realestate: {
+    svcHead: 'Buying, selling and everything between.',
     label: 'Real Estate', font: 'fraunces',
     pal: { dark: '#0f1514', dark2: '#18221f', accent: '#d6b37a', accent2: '#5eead4', light: '#f7f6f2', ink: '#18201e' },
     headline: (c) => `Find your place${c ? ` in ${c}` : ''}.`,
@@ -290,6 +300,7 @@ export const THEMES: Record<string, Theme> = {
     art: 'car',
   },
   retail: {
+    svcHead: 'Come see what is new.',
     label: 'Shop', font: 'fraunces',
     pal: { dark: '#16120f', dark2: '#241d17', accent: '#e0a458', accent2: '#c084fc', light: '#fbf8f4', ink: '#1f1813' },
     headline: () => `Find something you'll love.`,
@@ -306,6 +317,7 @@ export const THEMES: Record<string, Theme> = {
     art: 'tag',
   },
   jewelry: {
+    svcHead: 'Find the piece that says it all.',
     label: 'Jewelry', font: 'fraunces',
     pal: { dark: '#0f0e14', dark2: '#1b1a24', accent: '#d9b56c', accent2: '#a5b4fc', light: '#f9f8f6', ink: '#17161d' },
     headline: () => `Pieces made to be treasured.`,
@@ -323,6 +335,7 @@ export const THEMES: Record<string, Theme> = {
     art: 'gem',
   },
   childcare: {
+    svcHead: 'Programs for every age.',
     label: 'Child Care', font: 'jakarta',
     pal: { dark: '#14132a', dark2: '#1e1c3d', accent: '#fbbf24', accent2: '#f472b6', light: '#fbf9f5', ink: '#1d1b33' },
     headline: () => `A place where kids love to learn.`,
@@ -340,6 +353,7 @@ export const THEMES: Record<string, Theme> = {
     art: 'heart',
   },
   education: {
+    svcHead: 'Programs that meet students where they are.',
     label: 'Learning', font: 'jakarta',
     pal: { dark: '#101529', dark2: '#18203d', accent: '#60a5fa', accent2: '#fbbf24', light: '#f6f8fc', ink: '#121a30' },
     headline: () => `Learning that clicks.`,
@@ -357,6 +371,7 @@ export const THEMES: Record<string, Theme> = {
     art: 'graduation',
   },
   nonprofit: {
+    svcHead: 'The work we do together.',
     label: 'Nonprofit', font: 'fraunces',
     pal: { dark: '#0e1a18', dark2: '#15281f', accent: '#f59e0b', accent2: '#34d399', light: '#f8f7f2', ink: '#16211d' },
     headline: (c) => `Doing good${c ? ` in ${c}` : ''}, together.`,
@@ -374,6 +389,7 @@ export const THEMES: Record<string, Theme> = {
     art: 'heart',
   },
   b2b: {
+    svcHead: 'What we deliver.',
     label: 'Business Services', font: 'sora',
     pal: { dark: '#0a0f1a', dark2: '#111a2c', accent: '#60a5fa', accent2: '#f59e0b', light: '#f5f7fa', ink: '#0f172a' },
     headline: () => `Reliable partners keep business moving.`,
@@ -391,6 +407,7 @@ export const THEMES: Record<string, Theme> = {
     art: 'truck',
   },
   general: {
+    svcHead: 'What we do.',
     label: 'Local Business', font: 'jakarta',
     pal: { dark: '#0d1220', dark2: '#151d33', accent: '#818cf8', accent2: '#22d3ee', light: '#f6f7fb', ink: '#111827' },
     headline: (c) => `Here for${c ? ` ${c}` : ' you'}.`,

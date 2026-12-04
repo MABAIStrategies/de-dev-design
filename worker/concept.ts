@@ -203,7 +203,7 @@ async function scan(site: string, theme: Theme, email: string, phone: string, na
     email: showEmail,
     phone: foundPhone,
     description: pickDescription(meta, html),
-    services: pickServices(html, theme),
+    services: pickServices(html, theme, name),
     badges: pickBadges(text),
     accent: brandColor(meta['theme-color'] || meta['msapplication-tilecolor'] || ''),
   };
@@ -250,10 +250,11 @@ function pickDescription(meta: Record<string, string>, html: string): string {
   return trimSentence(pick, 300);
 }
 
-function pickServices(html: string, theme: Theme): string[] {
+function pickServices(html: string, theme: Theme, name: string): string[] {
+  const own = name.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 4 && !/^(the|and|services?|company|group|center|centre)$/.test(t));
   const labels = [...innerTexts(html, 'h2'), ...innerTexts(html, 'h3'), ...innerTexts(html, 'h4'), ...innerTexts(html, 'a')]
     .map((x) => x.replace(/[»›>→|•·:]+/g, ' ').replace(/\s+/g, ' ').trim())
-    .filter((x) => x.length >= 4 && x.length <= 38 && x.split(' ').length <= 5 && !GENERIC_LABEL.test(x) && !/[?!@#$%0-9]|https?:|\.com/i.test(x) && theme.hint.test(x));
+    .filter((x) => x.length >= 4 && x.length <= 38 && x.split(' ').length <= 5 && !GENERIC_LABEL.test(x) && !/[?!@#$%0-9]|https?:|\.com|welcome|about|contact/i.test(x) && !own.some((t) => x.toLowerCase().includes(t)) && theme.hint.test(x));
   const seen = new Set<string>();
   const out: string[] = [];
   for (const l of labels) {
@@ -461,7 +462,7 @@ ${badges}
 <div class="ribbon" aria-hidden="true"><div>${[0, 1].map(() => `<span>${svc.map((s) => esc(s.title)).join('</span><span>')}</span>`).join('')}</div></div>
 
 <section id="services"><div class="wrap">
-<div class="head" data-r><span class="kicker">What we do</span><h2>${svc.length > 3 ? 'Everything you need, handled by one team.' : 'What to expect when you come in.'}</h2><p>${esc(th.sub(city))}</p></div>
+<div class="head" data-r><span class="kicker">What we do</span><h2>${esc(th.svcHead || 'Everything you need, handled by one team.')}</h2><p>${esc(th.sub(city))}</p></div>
 <div class="cards n${svc.length}">${svc.map((s, i) => `<article class="card" data-r style="transition-delay:${(i % 3) * 90}ms"><div class="ic">${icon(s.icon)}</div><h3>${esc(s.title)}</h3><p>${esc(s.line)}</p><a class="more" href="#contact">${esc(th.cta)} ${icon('arrow')}</a></article>`).join('')}</div>
 </div></section>
 
