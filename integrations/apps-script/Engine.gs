@@ -40,13 +40,13 @@ const SETTINGS_DEFAULTS = [
   ['OSM_AREAS', 'Wilmington DE|39.7447|-75.5484;Newark DE|39.6837|-75.7497;New Castle DE|39.6621|-75.5663;Bear DE|39.6293|-75.6585;Middletown DE|39.4496|-75.7163;Hockessin DE|39.7876|-75.6966;Claymont DE|39.8007|-75.4596;Pike Creek DE|39.7310|-75.6982;Dover DE|39.1582|-75.5244;Smyrna DE|39.2998|-75.6046;Milford DE|38.9126|-75.4277;Lewes DE|38.7746|-75.1393;Rehoboth Beach DE|38.7209|-75.0760;Georgetown DE|38.6901|-75.3855;Seaford DE|38.6412|-75.6110;Media PA|39.9168|-75.3877;West Chester PA|39.9607|-75.6055;Kennett Square PA|39.8468|-75.7116;Chester PA|39.8496|-75.3557;Ardmore PA|40.0068|-75.2852;Conshohocken PA|40.0793|-75.3016;Philadelphia Fishtown PA|39.9719|-75.1336;Philadelphia South PA|39.9259|-75.1700;Elkton MD|39.6068|-75.8333', 'Towns the zip-code finder rotates through (name|lat|lon; separated by ;).'],
   ['T1_SUBJECT', '{{topic}}', 'First email subject. {{topic}} = their domain (radiant-de.com) or "<Company> website" when they have none.'],
   ['T1_BODY', 'Hi {{first_name}},\n\n{{opener}} {{why}}\n\n{{concept}}\n\n{{roi}}\n\nWorth a look?\n\n{{signature}}', 'First email. Variables: {{first_name}} {{company}} {{opener}} {{why}} {{concept}} {{roi}} {{site}} {{city}} {{booking}} {{signature}}'],
-  ['T2_BODY', 'Hi {{first_name}},\n\nHere\'s what a new visitor sees when they pull up {{site}} today:\n\n{{screenshot}}\n\n{{shot_note}}\n\n{{concept_close}}\n\n{{signature}}', 'Follow-up #1 for leads WITH a site, when a screenshot is available. {{screenshot}} = the inline image; {{shot_note}} = what it shows.'],
+  ['T2_BODY', 'Hi {{first_name}},\n\nHere\'s {{site}} the way a new visitor sees it today:\n\n{{screenshot}}\n\n{{shot_note}}\n\n{{concept_close}}\n\n{{signature}}', 'Follow-up #1 for leads WITH a site, when a screenshot is available. {{screenshot}} = the inline image; {{shot_note}} = what it shows.'],
   ['T2_BODY_NOSHOT', 'Hi {{first_name}},\n\nFollowing up on {{site}}. {{issue_note}}\n\n{{concept_close}}\n\n{{signature}}', 'Follow-up #1 for leads with a site when no screenshot could be taken.'],
   ['T2_BODY_NOSITE', 'Hi {{first_name}},\n\nOne more thought on {{company}}. Without a site, whatever listings people find, like Google, Yelp or Facebook, become your homepage by default, and you don\'t control what\'s on them. A simple site puts your hours, services and a way to reach you front and center.\n\nHappy to walk you through what a site for {{company}} could look like. 15 minutes: {{booking}}\n\n{{signature}}', 'Follow-up #1 for leads with NO website.'],
   ['T3_BODY', 'Hi {{first_name}},\n\nI\'ll leave this here so I\'m not cluttering your inbox. {{concept_leave}}\n\n{{signature}}', 'Follow-up #2 (last email, same thread).'],
   ['SIGNATURE', 'Mark\nPresident and Lead Web Designer\nDelaware Dev and Design\n302.588.0086 (Mobile - Call/Text)\nwww.dedevanddesign.com', 'Signature used as {{signature}} in every email.'],
   ['SHOT_TOUCH', 'followup1', 'Which email gets the site screenshot: followup1 (recommended for deliverability) or first.'],
-  ['TEMPLATE_VERSION', '2', 'Set by the engine. Do not edit.'],
+  ['TEMPLATE_VERSION', '3', 'Set by the engine. Do not edit.'],
   ['LAST_FIND', '', 'Set by the engine.'],
   ['LAST_SEND', '', 'Set by the engine.'],
   ['LAST_REPLY_CHECK', '', 'Set by the engine.'],
@@ -143,9 +143,9 @@ function ensureTabs_(ss) {
   SETTINGS_DEFAULTS.forEach(function (r) { if (have.indexOf(r[0]) < 0) st.appendRow(r); });
   const tv = have.indexOf('TEMPLATE_VERSION');
   const curVer = tv >= 0 ? Number(st.getRange(tv + 2, 2).getValue()) || 1 : 1;
-  if (curVer < 2) {
+  if (curVer < 3) {
     const keys = st.getRange(2, 1, st.getLastRow() - 1, 1).getValues().map(function (r) { return r[0]; });
-    ['T1_SUBJECT', 'T1_BODY', 'T2_BODY', 'T3_BODY', 'TEMPLATE_VERSION'].forEach(function (k) {
+    (curVer < 2 ? ['T1_SUBJECT', 'T1_BODY', 'T2_BODY', 'T3_BODY', 'TEMPLATE_VERSION'] : ['T2_BODY', 'TEMPLATE_VERSION']).forEach(function (k) {
       const d = SETTINGS_DEFAULTS.filter(function (x) { return x[0] === k; })[0];
       const i = keys.indexOf(k);
       if (d && i >= 0) st.getRange(i + 2, 2, 1, 2).setValues([[d[1], d[2]]]);
@@ -775,7 +775,7 @@ function takeShot_(r) {
       return null;
     }
     const blob = res.getBlob().setName('shot.jpg');
-    return blob.getBytes().length > 5000 ? blob : null;
+    return blob.getBytes().length > 12000 ? blob : null;
   } catch (e) { log_('shot error ' + url + ': ' + e); return null; }
 }
 
@@ -870,11 +870,11 @@ function fill_(tpl, r) {
     : 'If you want to see what a modern version could look like, you can start a free design for ' + cleanName_(company) + ' in a couple of minutes at https://dedevanddesign.com';
   const https = /security warning|Not secure|no HTTPS|nohttps|HTTP only/i.test(issues);
   const shotNote = https
-    ? 'Since Chrome 154 (October 2026), Chrome shows that warning before it will load any public site without a security certificate. A certificate comes standard with every site I build.'
+    ? 'Before they even get that far, Chrome now stops first-time visitors with a full-page warning: "This site doesn\'t support a secure connection." That started with Chrome 154 in October 2026 for any site without a security certificate (Google\'s announcement: https://blog.google/security/https-by-defau/). A certificate comes standard with every site I build.'
     : /phones/.test(issues) ? 'That\'s the phone view. It isn\'t built for small screens, and that\'s how a lot of people will find you.'
       : 'That\'s the first impression a new customer gets.';
   const issueNote = https
-    ? 'Since Chrome 154 (October 2026), Chrome shows visitors a security warning before it will load a site without a security certificate, and ' + site + ' doesn\'t have one yet. A certificate comes standard with every site I build.'
+    ? 'Since Chrome 154 (October 2026), Chrome stops first-time visitors with a full-page warning, "This site doesn\'t support a secure connection," before it will open a site without a security certificate, and ' + site + ' doesn\'t have one yet (Google\'s announcement: https://blog.google/security/https-by-defau/). A certificate comes standard with every site I build.'
     : /phones/.test(issues) ? 'It isn\'t set up for phones yet, and that\'s how a lot of people will find you.'
       : 'Happy to show you what a refresh would look like side by side.';
   return String(tpl)
