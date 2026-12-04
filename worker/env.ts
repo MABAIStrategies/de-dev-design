@@ -2,6 +2,7 @@
 export interface Env {
   ASSETS: Fetcher;
   BROWSER?: Fetcher;
+  CONCEPTS?: KVNamespace;
   NEXUS_SUPABASE_URL?: string;
   NEXUS_PUBLISHABLE_KEY?: string;
   NEXUS_INTAKE_SECRET?: string;

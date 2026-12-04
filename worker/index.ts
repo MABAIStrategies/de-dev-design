@@ -3,6 +3,7 @@ import type { Env } from './env';
 import { handleLead } from './lead';
 import { handleVoice } from './voice';
 import { handleShot } from './shot';
+import { handleConceptApi, handleConceptPage } from './concept';
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -17,6 +18,8 @@ export default {
       if (pathname === '/api/lead') return await handleLead(req, env);
       if (pathname === '/api/voice') return await handleVoice(req, env);
       if (pathname === '/api/shot') return await handleShot(req, env);
+      if (pathname === '/api/concept') return await handleConceptApi(req, env);
+      if (pathname.startsWith('/c/')) return await handleConceptPage(req, env, pathname);
       if (pathname.startsWith('/api/')) return new Response('{"error":"not_found"}', { status: 404, headers: { 'content-type': 'application/json' } });
     } catch (err) {
       console.error('[worker] unhandled', String(err));
