@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
@@ -8,5 +9,7 @@ export default defineConfig(({ mode }) => ({
     outDir: mode === 'single' ? 'dist-preview' : 'dist',
     assetsInlineLimit: mode === 'single' ? 100_000_000 : 4096,
     target: 'es2020',
+    // /pay is its own light page (no WebGL); the single-file review build stays home-page only.
+    rolldownOptions: mode === 'single' ? undefined : { input: { main: resolve(__dirname, 'index.html'), pay: resolve(__dirname, 'pay.html') } },
   },
 }));

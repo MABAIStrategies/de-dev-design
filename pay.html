@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Pay · Delaware Dev &amp; Design</title>
+  <meta name="description" content="Pay a project deposit, an invoice, or start a care plan with Delaware Dev & Design. Secure checkout by Stripe." />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#06070a" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" />
+</head>
+<body class="pay-page">
+  <header class="pay-top">
+    <a class="brand" href="/"><img class="brand-logo" alt="" width="34" height="34" /><span>Delaware Dev <em>&amp;</em> Design</span></a>
+    <a class="link-btn quiet" href="/">Back to the studio</a>
+  </header>
+  <main class="pay-wrap" id="main">
+    <section class="pay-head">
+      <span class="eyebrow">Payments</span>
+      <h1 class="display">Pay the <em>studio.</em></h1>
+      <p class="lede">Deposits, invoices and care plans, all through Stripe's secure checkout. We never see or store your card.</p>
+      <p class="pay-banner" role="status" hidden></p>
+    </section>
+    <div class="pay-grid" aria-live="polite"></div>
+    <p class="fine pay-terms"></p>
+  </main>
+  <footer class="pay-foot"><p>© <span class="yr"></span> Delaware Dev &amp; Design · Wilmington, Delaware</p></footer>
+  <script type="module" src="/src/pay.ts"></script>
+</body>
+</html>

@@ -9,6 +9,7 @@ import { hydrateFromUrl } from './core/store';
 import { isCalm, onCalmChange, setCalm } from './core/motionPref';
 import { jumpTo, setScroller } from './core/nav';
 import { track } from './core/track';
+import { flushPendingLeads } from './core/leads';
 import { createScreen } from './sections/screen';
 import { mountConfigurator } from './sections/configurator';
 import { mountRolodex } from './sections/rolodex';
@@ -22,6 +23,7 @@ $('.yr').textContent = String(new Date().getFullYear());
 
 const arrival = hydrateFromUrl();
 track('page_view', { arrival: arrival.kind });
+void flushPendingLeads();
 
 // --- WebGL stage + the live screen ---
 const screen = createScreen(logoUrl, arrival);
@@ -80,7 +82,9 @@ ScrollTrigger.create({
 ScrollTrigger.create({ start: 0, end: 'max', onUpdate: (st) => stageApi.setScroll(st.progress * 6) });
 
 // --- topbar state ---
-ScrollTrigger.create({ start: 80, end: 'max', onToggle: (st) => $('.topbar').classList.toggle('is-solid', st.isActive) });
+// Solid bar once past the hero edge, including at the very bottom (an end:'max' trigger goes inactive there).
+ScrollTrigger.create({ start: 0, end: 'max', onUpdate: (st) => $('.topbar').classList.toggle('is-solid', st.scroll() > 80) });
+$('.topbar').classList.toggle('is-solid', window.scrollY > 80);
 
 // --- calm motion switch (opt-in accessibility) ---
 const calmBtn = $<HTMLButtonElement>('.calm-btn');

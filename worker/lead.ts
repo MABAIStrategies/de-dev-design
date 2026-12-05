@@ -20,7 +20,7 @@ async function withTimeout<T>(p: (signal: AbortSignal) => Promise<T>, ms = 8000)
   try { return await p(ctl.signal); } finally { clearTimeout(t); }
 }
 
-async function toNexus(env: Env, lead: Record<string, any>): Promise<boolean> {
+export async function toNexus(env: Env, lead: Record<string, any>): Promise<boolean> {
   // Nexus CRM intake: one locked-down database function (dedd_ingest_lead) called with the publishable key
   // plus a private shared secret. It dedupes by email → domain → name and writes account, contact, activity.
   const base = env.NEXUS_SUPABASE_URL, key = env.NEXUS_PUBLISHABLE_KEY, secret = env.NEXUS_INTAKE_SECRET;
