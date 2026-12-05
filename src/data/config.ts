@@ -45,3 +45,16 @@ export const tiers: Record<TierId, { name: string; line: string; includes: strin
     includes: ['Unlimited pages', '3D / interactive storytelling', 'Store or client portal', 'Brand system'],
   },
 };
+
+// Client payments (/pay). Stripe does the charging; nothing here is a secret. The Worker reads the same
+// numbers from this file, so the page and the charge can never disagree.
+//   enabled: false hides every pay link and makes /api/pay refuse, until STRIPE_SECRET_KEY is set and Mark says go.
+//   deposits: flat project deposit per tier in whole dollars; null = no self-serve deposit (quote, then invoice).
+//   careMonthly: care-plan subscription in whole dollars per month; null hides the care-plan card.
+// TODO(Mark): confirm these amounts before switching Stripe to live keys.
+export const payments: { enabled: boolean; deposits: Record<TierId, number | null>; careMonthly: number | null; refundNote: string } = {
+  enabled: true,
+  deposits: { launch: 250, growth: 500, signature: null },
+  careMonthly: 99,
+  refundNote: 'Deposits reserve your build slot and are refundable in full until design work starts. Care plans are month to month; cancel any time.',
+};

@@ -9,6 +9,8 @@ export interface Env {
   APPS_SCRIPT_LEAD_URL?: string;
   LEAD_FORWARD_SECRET?: string;
   ZAPIER_LEAD_WEBHOOK_URL?: string;
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
   ANTHROPIC_API_KEY?: string;
   ANTHROPIC_MODEL?: string;
 }

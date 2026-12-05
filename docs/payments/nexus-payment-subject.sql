@@ -1,0 +1,5 @@
+-- Adds a 'payment' subject to public.dedd_ingest_lead. Review, then apply to the nexus-crm project.
+-- Only the CASE inside the activities insert changes; copy the live function and add this branch:
+--     when 'payment' then 'Payment received'
+-- Full statement: run `select pg_get_functiondef('public.dedd_ingest_lead'::regproc);`, add the line above
+-- to the CASE p_lead->>'type' block, and execute the CREATE OR REPLACE FUNCTION it returns.

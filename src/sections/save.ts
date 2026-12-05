@@ -1,7 +1,7 @@
 import gsap from 'gsap';
-import { carePlan, pricing, site, tiers, type TierId } from '../data/config';
+import { carePlan, payments, pricing, site, tiers, type TierId } from '../data/config';
 import { dimensions, feels, fontLib, fonts, industries, layouts, paletteOf } from '../data/themes';
-import { postLead } from '../core/leads';
+import { flushPendingLeads, hasPendingLeads, postLead } from '../core/leads';
 import { createPreview } from '../core/preview';
 import { getState, setState, shareUrl, subscribe } from '../core/store';
 import { track } from '../core/track';
@@ -162,18 +162,36 @@ export function mountSave(root: HTMLElement) {
 
     form.hidden = true; saved.hidden = false;
     const first = get('name').split(' ')[0];
-    saved.querySelector('.saved-msg')!.textContent = ok
-      ? `Nice work, ${first}. Your design is saved and on its way to your inbox. We'll reach out to set up a walkthrough.`
-      : `Your design is saved to the link below, ${first}. Keep it: it opens exactly what you built.`;
+    const msg = saved.querySelector<HTMLElement>('.saved-msg')!;
     const shareIn = saved.querySelector<HTMLInputElement>('.share input')!;
     shareIn.value = link;
     const actions = saved.querySelector<HTMLElement>('.saved-actions')!;
-    actions.innerHTML = '';
-    if (site.bookingUrl) actions.insertAdjacentHTML('beforeend', `<a class="cta-gold" href="${site.bookingUrl}" target="_blank" rel="noopener">Book a walkthrough <span>→</span></a>`);
-    if (!ok && site.contactEmail) {
-      const body = encodeURIComponent(`Hi, I'm ${get('name')} from ${get('business')}. Here's the design I made: ${link}`);
-      actions.insertAdjacentHTML('beforeend', `<a class="link-btn" href="mailto:${site.contactEmail}?subject=${encodeURIComponent('My website design')}&body=${body}">Email it to the studio ↗</a>`);
-    }
+    const renderActions = (delivered: boolean) => {
+      msg.textContent = delivered
+        ? `Nice work, ${first}. Your design is saved and on its way to your inbox. We'll reach out to set up a walkthrough.`
+        : `${first}, your design is safe at the link below, but we couldn't reach the studio just now. We'll retry automatically next time you visit, or tap "Send it again".`;
+      actions.innerHTML = '';
+      if (!delivered) actions.insertAdjacentHTML('beforeend', `<button type="button" class="cta-gold retry">Send it again <span>↻</span></button>`);
+      if (site.bookingUrl) actions.insertAdjacentHTML('beforeend', `<a class="${delivered ? 'cta-gold' : 'link-btn'}" href="${site.bookingUrl}" target="_blank" rel="noopener">Book a walkthrough ${delivered ? '<span>→</span>' : '↗'}</a>`);
+      // Ready to commit: deposit link for tiers that have a published deposit.
+      const dep = payments.enabled ? payments.deposits[tier] : null;
+      if (delivered && dep) {
+        const q = new URLSearchParams({ tier, name: get('name'), business: get('business'), email: get('email') });
+        actions.insertAdjacentHTML('beforeend', `<a class="link-btn" href="/pay?${q}">Lock in your build: pay the ${money(dep)} deposit ↗</a>`);
+      }
+      if (!delivered && site.contactEmail) {
+        const body = encodeURIComponent(`Hi, I'm ${get('name')} from ${get('business')}. Here's the design I made: ${link}`);
+        actions.insertAdjacentHTML('beforeend', `<a class="link-btn" href="mailto:${site.contactEmail}?subject=${encodeURIComponent('My website design')}&body=${body}">Email it to the studio ↗</a>`);
+      }
+      actions.querySelector<HTMLButtonElement>('.retry')?.addEventListener('click', async (ev) => {
+        const b = ev.currentTarget as HTMLButtonElement;
+        b.classList.add('is-busy');
+        await flushPendingLeads();
+        b.classList.remove('is-busy');
+        renderActions(!hasPendingLeads());
+      });
+    };
+    renderActions(ok);
     gsap.from(saved.children, { y: 20, opacity: 0, stagger: 0.08, duration: 0.6, ease: 'power3.out' });
   });
   saved.querySelector('.copy')!.addEventListener('click', async (e) => {
