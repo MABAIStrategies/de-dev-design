@@ -62,9 +62,6 @@ main, .foot { position: relative; z-index: 2; }
 .hero-ui { position: sticky; top: 0; height: 100vh; height: 100svh; pointer-events: none; }
 .hero-side { position: absolute; bottom: var(--pad); left: var(--pad); margin: 0; font-size: 12px; line-height: 1.6; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
 .hero-side--r { left: auto; right: var(--pad); text-align: right; }
-.scroll-cue { position: absolute; left: 50%; bottom: calc(var(--pad) - 6px); transform: translateX(-50%); display: grid; justify-items: center; gap: 12px; font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: var(--gold-hi); }
-.scroll-cue i { width: 1px; height: 52px; background: linear-gradient(var(--gold), transparent); animation: cue 2.2s var(--ease) infinite; transform-origin: top; }
-@keyframes cue { 0% { transform: scaleY(0); } 50% { transform: scaleY(1); } 100% { transform: scaleY(1); opacity: 0; } }
 
 /* ---------- the screen on the monitor (1600 × 1000 virtual px) ---------- */
 .scr { position: relative; overflow: hidden; color: var(--ivory); font-family: var(--sans); pointer-events: none;
@@ -595,7 +592,6 @@ main, .foot { position: relative; z-index: 2; }
   .brand span { display: none; }
   .hero-side { font-size: 10px; }
   .hero-side--r { display: none; }
-  .scroll-cue { bottom: 110px; }
   .cfg-pin { padding: 70px 14px 10px; }
   .cfg-head { gap: 12px; }
   .cfg-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 42%) minmax(0, 1fr); gap: 8px; }

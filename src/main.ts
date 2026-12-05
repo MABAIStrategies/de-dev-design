@@ -119,7 +119,7 @@ Promise.all([ready, tl.then()]).then(() => {
     .to('.loader', { clipPath: 'inset(0 0 100% 0)', duration: 0.9, ease: 'expo.inOut' }, '<0.2')
     .add(() => { $('.loader').remove(); screen.playIntro(); })
     .from('.topbar', { y: -40, opacity: 0, duration: 0.8, ease: 'power3.out' })
-    .from('.hero-side, .scroll-cue', { opacity: 0, y: 20, stagger: 0.1, duration: 0.8 }, '<');
+    .from('.hero-side', { opacity: 0, y: 20, stagger: 0.1, duration: 0.8 }, '<');
   arrivalToast();
 });
 

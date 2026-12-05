@@ -22,6 +22,7 @@ export interface ConceptRecord {
   images: string[];
   badges: string[];
   accent: string;
+  favicon?: string;
   created: string;
 }
 
@@ -62,11 +63,11 @@ export async function handleConceptApi(req: Request, env: Env): Promise<Response
 }
 
 export async function handleConceptPage(req: Request, env: Env, path: string): Promise<Response> {
-  const m = path.match(/^\/c\/([a-z0-9-]{4,60})(?:\/(i)\/(logo|\d)|\/(v))?\/?$/);
+  const m = path.match(/^\/c\/([a-z0-9-]{4,60})(?:\/(i)\/(logo|fav|\d)|\/(v))?\/?$/);
   if (!m || !env.CONCEPTS) return notFound();
   const rec = await env.CONCEPTS.get<ConceptRecord>('c:' + m[1], { type: 'json', cacheTtl: 300 });
   if (!rec) return notFound();
-  if (m[2]) return proxyImage(m[3] === 'logo' ? rec.logo : rec.images[Number(m[3])] || '');
+  if (m[2]) return proxyImage(m[3] === 'logo' ? rec.logo : m[3] === 'fav' ? rec.favicon || '' : rec.images[Number(m[3])] || '');
   if (m[4]) return req.method === 'POST' ? recordView(req, env, rec) : json({ ok: false }, 405);
   return new Response(render(rec), {
     headers: {
@@ -82,7 +83,8 @@ async function proxyImage(url: string): Promise<Response> {
   if (!/^https?:\/\//.test(url)) return new Response('not found', { status: 404 });
   try {
     const r = await fetchT(url, 8000, { headers: { 'user-agent': UA, accept: 'image/*' }, cf: { cacheTtl: 86400, cacheEverything: true } } as RequestInit);
-    const type = r.headers.get('content-type') || '';
+    let type = r.headers.get('content-type') || '';
+    if (/\.ico(\?|$)/i.test(url) && !/^image\//.test(type)) type = 'image/x-icon';
     if (!r.ok || !/^image\//.test(type)) return new Response('not found', { status: 404 });
     return new Response(r.body, {
       headers: {
@@ -133,6 +135,7 @@ async function scan(site: string, theme: Theme, email: string, phone: string, na
   const meta: Record<string, string> = {};
   const imgs: { src: string; score: number }[] = [];
   const logos: { src: string; score: number }[] = [];
+  const icons: { src: string; score: number }[] = [];
   const tels: string[] = [];
   const mails: string[] = [];
   let order = 0;
@@ -151,6 +154,10 @@ async function scan(site: string, theme: Theme, email: string, phone: string, na
       const rel = (el.getAttribute('rel') || '').toLowerCase();
       const href = el.getAttribute('href') || '';
       if (href && /apple-touch-icon/.test(rel)) logos.push({ src: href, score: 2 });
+      if (href && /(^|\s)(icon|apple-touch-icon|apple-touch-icon-precomposed|mask-icon)(\s|$)/.test(rel) && !/^data:/.test(href)) {
+        const size = Math.max(0, ...(el.getAttribute('sizes') || '').split(/\s+/).map((x) => parseInt(x) || 0));
+        icons.push({ src: href, score: (/apple-touch/.test(rel) ? 300 : 0) + size + (/\.svg(\?|$)/i.test(href) ? 150 : 0) - (/mask-icon/.test(rel) ? 500 : 0) });
+      }
     } })
     .on('img', { element(el) {
       const src = pickSrc(el);
@@ -190,6 +197,11 @@ async function scan(site: string, theme: Theme, email: string, phone: string, na
   let logo = '';
   for (const u of logoCand.slice(0, 3)) { if (await probe(u, 700)) { logo = u; break; } }
 
+  // Their favicon: best declared icon, else /favicon.ico at the site root. None found -> the page generates one.
+  let favicon = '';
+  const iconCand = [...icons.sort((a, b) => b.score - a.score).map((x) => abs(x.src)), abs('/favicon.ico')].filter(Boolean);
+  for (const u of iconCand.slice(0, 4)) { if (await probe(u, 100, true)) { favicon = u; break; } }
+
   const host = hostOf(base);
   const foundMails = [...mails, ...(text.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi) || []).map((x) => x.toLowerCase())];
   const showEmail = email && (foundMails.includes(email) || (host && email.endsWith('@' + host))) ? email : (foundMails.find((m) => host && m.endsWith('@' + host)) || '');
@@ -200,6 +212,7 @@ async function scan(site: string, theme: Theme, email: string, phone: string, na
     site: base,
     images,
     logo,
+    favicon,
     email: showEmail,
     phone: foundPhone,
     description: pickDescription(meta, html),
@@ -218,10 +231,12 @@ function bigger(u: string): string {
   return u.replace(/-\d{2,4}x\d{2,4}(\.(?:jpe?g|png|webp))(\?.*)?$/i, '$1');
 }
 
-async function probe(url: string, minBytes: number): Promise<boolean> {
+async function probe(url: string, minBytes: number, icon = false): Promise<boolean> {
   try {
     const r = await fetchT(url, 5000, { headers: { 'user-agent': UA, accept: 'image/*' } });
-    if (!r.ok || !/^image\/(jpeg|jpg|png|webp|avif|svg\+xml)/i.test(r.headers.get('content-type') || '')) { await r.body?.cancel(); return false; }
+    const type = r.headers.get('content-type') || '';
+    const okType = /^image\/(jpeg|jpg|png|webp|avif|svg\+xml)/i.test(type) || (icon && (/^image\//i.test(type) || (/\.ico(\?|$)/i.test(url) && /octet-stream/i.test(type))));
+    if (!r.ok || !okType) { await r.body?.cancel(); return false; }
     const len = Number(r.headers.get('content-length') || 0);
     if (len) { await r.body?.cancel(); return len >= minBytes; }
     const buf = await r.arrayBuffer();
@@ -330,6 +345,7 @@ function render(rec: ConceptRecord): string {
 <meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="${pal.dark}">
 <title>${name}${loc ? ' | ' + esc(loc) : ''}</title>
 <meta name="description" content="${esc(trimSentence(about, 155))}">
+${rec.favicon ? `<link rel="icon" href="/c/${rec.slug}/i/fav"><link rel="apple-touch-icon" href="/c/${rec.slug}/i/fav">` : `<link rel="icon" type="image/svg+xml" href="${favSvg(initials, pal.accent, pal.accent2)}">`}
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?${font.css}&display=swap" rel="stylesheet">
 ${hero ? `<link rel="preload" as="image" href="${hero}">` : ''}
@@ -384,8 +400,6 @@ nav{margin-left:auto;display:flex;gap:28px;color:rgba(255,255,255,.78);font-weig
 .float svg{color:var(--ac);width:22px;height:22px;background:color-mix(in srgb,var(--ac) 14%,#fff);padding:9px;box-sizing:content-box;border-radius:12px}
 .float small{display:block;font-size:12px;color:#555;line-height:1.2}.float b{font-size:15px}
 .float.a{left:-34px;bottom:46px}.float.b{right:-22px;top:42px;animation-delay:-3s}
-.scroll{position:absolute;left:50%;bottom:26px;width:24px;height:38px;border:2px solid rgba(255,255,255,.3);border-radius:14px;transform:translateX(-50%)}.scroll::after{content:"";position:absolute;left:50%;top:7px;width:4px;height:8px;border-radius:2px;background:#fff;transform:translateX(-50%);animation:wheel 1.8s infinite}
-@keyframes wheel{to{transform:translate(-50%,12px);opacity:0}}
 /* ribbon */
 .ribbon{background:linear-gradient(90deg,var(--ac),var(--ac2));color:#0b0b0b;overflow:hidden;white-space:nowrap;padding:16px 0;font-family:var(--head);font-weight:700;font-size:18px}
 .ribbon div{display:inline-flex;gap:44px;padding-right:44px;animation:marq 28s linear infinite}.ribbon span{display:inline-flex;align-items:center;gap:44px}.ribbon span::after{content:"✦";opacity:.6}
@@ -431,15 +445,35 @@ footer{background:var(--dark);color:rgba(255,255,255,.7);padding:60px 0 120px}.f
 .ddd{position:fixed;left:18px;bottom:18px;z-index:60;display:flex;align-items:center;gap:10px;padding:9px 10px 9px 14px;border-radius:999px;background:rgba(10,10,12,.82);backdrop-filter:blur(10px);color:#fff;font-size:12.5px;box-shadow:0 10px 30px -10px rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.12)}
 .ddd a{font-weight:700;color:#fff;background:linear-gradient(135deg,#38bdf8,#818cf8);padding:6px 11px;border-radius:999px}.ddd button{background:none;border:0;color:rgba(255,255,255,.6);font-size:16px;cursor:pointer;padding:0 4px}
 .mbar{display:none}.ddd .s{display:none}
+/* motion layer: scroll progress, split headings, parallax, reactive cursor */
+.prog{position:fixed;left:0;top:0;height:3px;width:100%;z-index:70;transform-origin:0 50%;transform:scaleX(0);background:linear-gradient(90deg,var(--ac),var(--ac2));pointer-events:none}
+header.hide{transform:translateY(-110%)}header{transition:background .35s,box-shadow .35s,padding .35s,transform .45s cubic-bezier(.2,.7,.2,1)}
+.layers{position:absolute;inset:0;pointer-events:none;will-change:transform}
+.hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(520px circle at var(--hx,70%) var(--hy,30%),rgba(255,255,255,.07),transparent 60%);transition:background .2s}
+.hero .wrap{will-change:transform,opacity}
+.w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.1em;margin-bottom:-.1em}.w>span{display:inline-block;transform:translateY(110%);transition:transform 1.05s cubic-bezier(.16,.84,.24,1);transition-delay:calc(var(--i) * 55ms)}
+.split.in .w>span{transform:none}
+.cards{perspective:1400px}.card[data-r]{transform:translateY(46px) rotateX(12deg);transform-origin:50% 100%}.card[data-r].in{transform:none}.card[data-r].in:hover{transform:translateY(-6px)}
+.card::before{inset:0!important;width:auto!important;height:auto!important;border-radius:inherit!important;background:radial-gradient(280px circle at var(--x,50%) var(--y,50%),color-mix(in srgb,var(--ac) 18%,transparent),transparent 65%)!important}
+.steps::before{transform-origin:0 50%;transform:scaleX(var(--line,0));background:linear-gradient(90deg,var(--ac),var(--ac2))!important;height:2px!important;opacity:.7}
+.pic[data-r]{clip-path:inset(14% 14% 14% 14% round 28px);transform:scale(1.04);transition:clip-path 1.3s cubic-bezier(.16,.84,.24,1),transform 1.3s cubic-bezier(.16,.84,.24,1),opacity .8s}.pic[data-r].in{clip-path:inset(0 round 28px);transform:none}
+.band[data-r]{transform:translateY(40px) scale(.94)}.band[data-r].in{transform:none}
+.gal img,.about .pic img{scale:1.16;will-change:translate}
+.gal[data-r] figure{opacity:0;transform:translateY(40px);transition:opacity .9s,transform 1.1s cubic-bezier(.16,.84,.24,1)}.gal[data-r].in figure{opacity:1;transform:none}.gal[data-r].in figure:nth-child(2){transition-delay:.1s}.gal[data-r].in figure:nth-child(3){transition-delay:.2s}.gal[data-r].in figure:nth-child(4){transition-delay:.3s}
+.btn{will-change:translate}
+.cur{position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--ac) 75%,#fff);pointer-events:none;z-index:90;opacity:0;transition:width .3s,height .3s,margin .3s,background .3s,border-color .3s,opacity .3s}
+.cur.on{opacity:.85}.cur.hov{width:62px;height:62px;margin:-31px 0 0 -31px;background:color-mix(in srgb,var(--ac) 16%,transparent);border-color:color-mix(in srgb,var(--ac) 40%,transparent)}.cur.down{width:24px;height:24px;margin:-12px 0 0 -12px}
+@media (pointer:coarse){.cur{display:none}}
 /* reveal */
 [data-r]{opacity:0;transform:translateY(28px);transition:opacity .9s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1)}[data-r].in{opacity:1;transform:none}
 @media (max-width:980px){.hero .wrap,.about,.contact{grid-template-columns:1fr}.visual{max-width:520px}.cards,.cards.n4,.steps{grid-template-columns:1fr 1fr}.steps::before{display:none}nav{display:none}.bar .btn.primary{display:none}.band{flex-direction:column;align-items:flex-start;padding:44px}.gal,.gal.n3{grid-template-columns:1fr 1fr;grid-auto-rows:200px}.gal figure:first-child{grid-column:span 2;grid-row:auto}.gal.n2 figure:first-child{grid-column:auto}}
 @media (max-width:640px){section{padding:80px 0}.cards,.cards.n4,.cards.n2,.steps,.row{grid-template-columns:1fr}.hero{padding-top:104px}.float.a{left:12px;bottom:14px}.float.b{right:12px;top:14px}.bar .btn.ghost span{display:none}.bar .btn.ghost{padding:11px}form{padding:26px}
 .mbar{display:grid;grid-template-columns:${tel ? '1fr 1.4fr' : '1fr'};gap:10px;position:fixed;left:0;right:0;bottom:0;z-index:55;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:rgba(255,255,255,.94);backdrop-filter:blur(10px);box-shadow:0 -10px 30px -12px rgba(0,0,0,.25)}
 .mbar .btn{justify-content:center;padding:14px}.mbar .ghost{color:var(--ink);border-color:color-mix(in srgb,var(--ink) 18%,transparent)}.ddd{bottom:84px;left:10px}.ddd .l{display:none}.ddd .s{display:inline}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}[data-r]{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}[data-r],.card[data-r],.band[data-r],.gal[data-r] figure{opacity:1;transform:none}.pic[data-r]{clip-path:none;transform:none}.w>span{transform:none}.cur{display:none}}
 </style></head>
 <body>
+<div class="prog" aria-hidden="true"></div><div class="cur" aria-hidden="true"></div>
 <header id="top"><div class="wrap bar">
 <a class="brand" href="#top">${brand}<b>${name}</b></a>
 <nav><a href="#services">Services</a><a href="#about">About</a><a href="#contact">Contact</a></nav>
@@ -447,46 +481,46 @@ ${callBtn}${primary}
 </div></header>
 
 <main>
-<section class="hero"><div class="blob one"></div><div class="blob two"></div><div class="grid"></div>
+<section class="hero"><div class="layers"><div class="blob one"></div><div class="blob two"></div></div><div class="grid"></div>
 <div class="wrap">
 <div data-r>
 <span class="eyebrow"><span class="dot"></span>${esc(th.label)}${loc ? ' · ' + esc(loc) : ''}</span>
-<h1>${emph(th.headline(city))}</h1>
+<h1 class="split">${emph(th.headline(city))}</h1>
 <p class="lead">${esc(th.sub(city))}</p>
 <div class="ctas">${primary}${callBtn}</div>
 ${badges}
 </div>
 <div class="visual" data-r>${heroMedia}${floatA}${floatB}</div>
-</div><a class="scroll" href="#services" aria-label="Scroll"></a></section>
+</div></section>
 
 <div class="ribbon" aria-hidden="true"><div>${[0, 1].map(() => `<span>${svc.map((s) => esc(s.title)).join('</span><span>')}</span>`).join('')}</div></div>
 
 <section id="services"><div class="wrap">
-<div class="head" data-r><span class="kicker">What we do</span><h2>${esc(th.svcHead || 'Everything you need, handled by one team.')}</h2><p>${esc(th.sub(city))}</p></div>
+<div class="head" data-r><span class="kicker">What we do</span><h2 class="split">${esc(th.svcHead || 'Everything you need, handled by one team.')}</h2><p>${esc(th.sub(city))}</p></div>
 <div class="cards n${svc.length}">${svc.map((s, i) => `<article class="card" data-r style="transition-delay:${(i % 3) * 90}ms"><div class="ic">${icon(s.icon)}</div><h3>${esc(s.title)}</h3><p>${esc(s.line)}</p><a class="more" href="#contact">${esc(th.cta)} ${icon('arrow')}</a></article>`).join('')}</div>
 </div></section>
 
 ${gallery.length >= 2 ? `<section style="padding-top:0"><div class="wrap"><div class="gal n${Math.min(gallery.length, 4) === 4 ? 4 : gallery.length}" data-r>${gallery.slice(0, gallery.length === 3 ? 3 : 4).map((g) => `<figure><img src="${g}" alt="${name}" loading="lazy"></figure>`).join('')}</div></div></section>` : ''}
 
 <section class="dark"><div class="blob two" style="opacity:.18;left:-10%;right:auto"></div><div class="wrap" style="position:relative">
-<div class="head" data-r><span class="kicker">How it works</span><h2>Simple from the first call.</h2></div>
-<div class="steps">${th.steps.map((s, i) => `<div class="step" data-r style="transition-delay:${i * 120}ms"><div class="num">0${i + 1}</div><h3>${esc(s[0])}</h3><p>${esc(s[1])}</p></div>`).join('')}</div>
+<div class="head" data-r><span class="kicker">How it works</span><h2 class="split">Simple from the first call.</h2></div>
+<div class="steps" id="steps">${th.steps.map((s, i) => `<div class="step" data-r style="transition-delay:${i * 120}ms"><div class="num">0${i + 1}</div><h3>${esc(s[0])}</h3><p>${esc(s[1])}</p></div>`).join('')}</div>
 </div></section>
 
 <section id="about"><div class="wrap about">
 ${aboutImg ? `<div class="pic" data-r><img src="${aboutImg}" alt="${name}" loading="lazy"></div>` : `<div class="pic art" data-r><svg viewBox="0 0 24 24">${path(th.art)}</svg></div>`}
-<div data-r><span class="kicker">About us</span><h2 style="font-size:clamp(2rem,3.4vw,2.8rem)">${name}</h2>
+<div data-r><span class="kicker">About us</span><h2 class="split" style="font-size:clamp(2rem,3.4vw,2.8rem)">${name}</h2>
 <p class="big">${esc(about)}</p>
 <ul class="checks">${aboutChecks(rec, th).map((c) => `<li>${icon('check')}${esc(c)}</li>`).join('')}</ul>
 </div></div></section>
 
 <section style="padding-top:0"><div class="wrap"><div class="band" data-r>
-<div><h2>Ready when you are.</h2><p>${esc(th.formTitle)} in under a minute${tel ? ', or give us a call' : ''}.</p></div>
+<div><h2 class="split">Ready when you are.</h2><p>${esc(th.formTitle)} in under a minute${tel ? ', or give us a call' : ''}.</p></div>
 <div>${tel ? `<a class="btn" href="tel:${tel}">${icon('phone')}Call now</a><a class="tel" href="tel:${tel}">${esc(rec.phone)}</a>` : `<a class="btn" href="#contact">${esc(th.cta)} ${icon('arrow')}</a>`}</div>
 </div></div></section>
 
 <section id="contact" style="padding-top:20px"><div class="wrap contact">
-<div data-r><span class="kicker">Contact</span><h2 style="font-size:clamp(2rem,3.4vw,2.8rem);margin-bottom:28px">Let's get you taken care of.</h2>
+<div data-r><span class="kicker">Contact</span><h2 class="split" style="font-size:clamp(2rem,3.4vw,2.8rem);margin-bottom:28px">Let's get you taken care of.</h2>
 <div class="info">
 ${tel ? `<a href="tel:${tel}">${icon('phone')}<span><small>Call or text</small><b>${esc(rec.phone)}</b></span></a>` : ''}
 ${rec.email ? `<a href="mailto:${esc(rec.email)}">${icon('mail')}<span><small>Email</small><b>${esc(rec.email)}</b></span></a>` : ''}
@@ -511,16 +545,50 @@ ${options ? `<label>What do you need?<select name="s">${options}<option>Somethin
 
 <script>
 (function(){
-var h=document.getElementById('top');function s(){h.classList.toggle('solid',scrollY>40)}addEventListener('scroll',s,{passive:true});s();
-var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.12});
-document.querySelectorAll('[data-r]').forEach(function(el){io.observe(el)});
-var t=document.querySelector('.tilt');
-if(t&&matchMedia('(pointer:fine)').matches&&!matchMedia('(prefers-reduced-motion:reduce)').matches){var v=t.parentNode;
-v.addEventListener('pointermove',function(e){var r=v.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
-t.style.transform='rotateY('+((x-.5)*10)+'deg) rotateX('+((.5-y)*8)+'deg)';t.style.setProperty('--mx',x*100+'%');t.style.setProperty('--my',y*100+'%')});
-v.addEventListener('pointerleave',function(){t.style.transform=''})}
-document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();document.getElementById('sent').style.display='block'});
-var sent=false;function beacon(){if(sent||document.visibilityState!=='visible')return;sent=true;try{navigator.sendBeacon('/c/${rec.slug}/v','1')}catch(e){}}
+var d=document,w=window,RM=matchMedia('(prefers-reduced-motion:reduce)').matches,FINE=matchMedia('(pointer:fine)').matches;
+var h=d.getElementById('top'),prog=d.querySelector('.prog'),hero=d.querySelector('.hero'),hw=hero&&hero.querySelector('.wrap'),lay=hero&&hero.querySelector('.layers');
+var rib=d.querySelector('.ribbon div'),steps=d.getElementById('steps');
+// split headings into words (keeps <em> gradients intact)
+d.querySelectorAll('.split').forEach(function(el){var i=0;Array.prototype.slice.call(el.childNodes).forEach(function(n){
+ if(n.nodeType===3){var f=d.createDocumentFragment();n.textContent.split(/(\\s+)/).forEach(function(t){if(!t)return;if(/^\\s+$/.test(t)){f.appendChild(d.createTextNode(t));return}
+  var o=d.createElement('span');o.className='w';var x=d.createElement('span');x.style.setProperty('--i',i++);x.textContent=t;o.appendChild(x);f.appendChild(o)});n.parentNode.replaceChild(f,n)}
+ else if(n.nodeType===1){var f2=d.createDocumentFragment(),tag=n.tagName.toLowerCase();n.textContent.split(/(\\s+)/).forEach(function(t){if(!t)return;if(/^\\s+$/.test(t)){f2.appendChild(d.createTextNode(t));return}
+  var o=d.createElement('span');o.className='w';var x=d.createElement('span');x.style.setProperty('--i',i++);var e=d.createElement(tag);e.textContent=t;x.appendChild(e);o.appendChild(x);f2.appendChild(o)});n.parentNode.replaceChild(f2,n)}})});
+var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.14,rootMargin:'0px 0px -6% 0px'});
+d.querySelectorAll('[data-r],.split').forEach(function(el){io.observe(el)});
+var hh=d.querySelector('.hero h1');if(hh)requestAnimationFrame(function(){hh.classList.add('in')});
+if(RM){if(rib)rib.style.animation='none';d.querySelectorAll('[data-r],.split').forEach(function(el){el.classList.add('in')});}
+// scroll loop: progress, header, hero parallax, image parallax, velocity marquee, steps line
+var lastY=scrollY,vel=0,mx=0,dir=1,ticking=false,vh=innerHeight;addEventListener('resize',function(){vh=innerHeight},{passive:true});
+var par=[].slice.call(d.querySelectorAll('.gal img,.about .pic img'));
+if(rib&&!RM)rib.style.animation='none';
+function frame(){
+ var y=scrollY,dy=y-lastY;lastY=y;vel+=(dy-vel)*.12;
+ var max=d.documentElement.scrollHeight-vh;if(prog)prog.style.transform='scaleX('+(max>0?y/max:0)+')';
+ h.classList.toggle('solid',y>40);if(y>vh*.9&&dy>2)h.classList.add('hide');else if(dy<-2||y<vh*.9)h.classList.remove('hide');
+ if(!RM){
+  if(hw&&y<vh*1.2){var k=y/vh;hw.style.transform='translate3d(0,'+(y*.22)+'px,0)';hw.style.opacity=String(Math.max(0,1-k*1.1));if(lay)lay.style.transform='translate3d(0,'+(y*.38)+'px,0)'}
+  for(var i=0;i<par.length;i++){var r=par[i].parentNode.getBoundingClientRect();if(r.bottom<0||r.top>vh)continue;var o=(r.top+r.height/2-vh/2)/vh;par[i].style.translate='0 '+(o*-9).toFixed(2)+'%'}
+  if(rib){if(Math.abs(dy)>0.5)dir=dy>0?1:-1;mx-=(.045+Math.min(Math.abs(vel)*.02,.9))*dir;if(mx<=-50)mx+=50;if(mx>0)mx-=50;rib.style.transform='translate3d('+mx+'%,0,0) skewX('+Math.max(-10,Math.min(10,-vel*.35)).toFixed(2)+'deg)'}
+  if(steps){var sr=steps.getBoundingClientRect();steps.style.setProperty('--line',Math.max(0,Math.min(1,(vh*.85-sr.top)/(sr.height+vh*.3))).toFixed(3))}
+ }
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+// reactive cursor: trailing ring, grows on anything clickable, hero spotlight, card glow, magnetic buttons, hero tilt
+if(FINE&&!RM){
+ var c=d.querySelector('.cur'),tx=-100,ty=-100,cx=-100,cy=-100;
+ addEventListener('pointermove',function(e){tx=e.clientX;ty=e.clientY;c.classList.add('on');
+  var t=e.target.closest&&e.target.closest('a,button,input,select,textarea,label,.card');c.classList.toggle('hov',!!t)},{passive:true});
+ d.addEventListener('pointerleave',function(){c.classList.remove('on')});addEventListener('pointerdown',function(){c.classList.add('down')});addEventListener('pointerup',function(){c.classList.remove('down')});
+ (function loop(){cx+=(tx-cx)*.18;cy+=(ty-cy)*.18;c.style.transform='translate3d('+cx.toFixed(1)+'px,'+cy.toFixed(1)+'px,0)';requestAnimationFrame(loop)})();
+ if(hero)hero.addEventListener('pointermove',function(e){var r=hero.getBoundingClientRect();hero.style.setProperty('--hx',(e.clientX-r.left)+'px');hero.style.setProperty('--hy',(e.clientY-r.top)+'px')});
+ d.querySelectorAll('.card').forEach(function(k){k.addEventListener('pointermove',function(e){var r=k.getBoundingClientRect();k.style.setProperty('--x',(e.clientX-r.left)+'px');k.style.setProperty('--y',(e.clientY-r.top)+'px')})});
+ d.querySelectorAll('.btn').forEach(function(b){b.addEventListener('pointermove',function(e){var r=b.getBoundingClientRect();b.style.translate=((e.clientX-r.left-r.width/2)*.18).toFixed(1)+'px '+((e.clientY-r.top-r.height/2)*.28).toFixed(1)+'px'});b.addEventListener('pointerleave',function(){b.style.translate=''})});
+ var t=d.querySelector('.tilt');if(t){var v=t.parentNode;v.addEventListener('pointermove',function(e){var r=v.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+  t.style.transform='rotateY('+((x-.5)*10)+'deg) rotateX('+((.5-y)*8)+'deg)';t.style.setProperty('--mx',x*100+'%');t.style.setProperty('--my',y*100+'%')});v.addEventListener('pointerleave',function(){t.style.transform=''})}
+}
+d.getElementById('f').addEventListener('submit',function(e){e.preventDefault();d.getElementById('sent').style.display='block'});
+var sent=false;function beacon(){if(sent||d.visibilityState!=='visible')return;sent=true;try{navigator.sendBeacon('/c/${rec.slug}/v','1')}catch(e){}}
 setTimeout(beacon,4000);addEventListener('scroll',function(){if(scrollY>300)setTimeout(beacon,800)},{passive:true,once:true});
 })();
 </script>
@@ -568,6 +636,13 @@ function sharesWord(a: string, b: string): boolean {
 }
 
 /* ------------------------------ helpers ------------------------------ */
+
+/** A favicon for businesses that don't have one: their initials on the theme gradient. */
+function favSvg(initials: string, a: string, b: string): string {
+  const fs = initials.length > 1 ? 30 : 38;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><text x="32" y="${fs > 30 ? 45 : 42}" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="800" font-size="${fs}" fill="#0b0b0b">${esc(initials)}</text></svg>`;
+  return 'data:image/svg+xml,' + encodeURIComponent(svg);
+}
 
 function icon(name: string): string { return `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${path(name)}</svg>`; }
 function path(name: string): string { return `<path d="${ICONS[name] || ICONS.sparkle}"/>`; }
